@@ -5,7 +5,7 @@ on:
       build_targets:
         description: JSON array of SDK targets
         required: false
-        default: '["arm64_ipk","arm64_apk","x64_apk","x64_ipk","mmips_ipk","mmips_apk"]'
+        default: '["x64_apk"]'
         type: string
       diagnostic_only:
         description: Collect SDK package metadata without compiling
@@ -209,7 +209,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build_arch: ${{ fromJSON(inputs.build_targets || '["arm64_ipk","arm64_apk","x64_apk","x64_ipk","mmips_ipk","mmips_apk"]') }}
+        build_arch: ${{ fromJSON(inputs.build_targets || '["x64_apk"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -292,22 +292,26 @@ jobs:
           # master requires CMake 3.31, so feeding master into a release SDK
           # breaks packages such as rpcd-mod-luci. Release SDKs therefore track
           # their own release branch; snapshot SDKs keep the development feeds.
-          if [ -n "${SDK_PREFIX:-}" ]; then
-            feed_ref=master
-            base_ref=main
+          if [ -n "${SDK_FEEDS_LOCK:-}" ]; then
+            cp "../qmodem/$SDK_FEEDS_LOCK" feeds.conf
           else
-            feed_ref="openwrt-$(echo "$SDK_NAME" | sed -n 's/^openwrt-sdk-\([0-9]*\.[0-9]*\)\..*/\1/p')"
-            if [ -z "$feed_ref" ] || [ "$feed_ref" = "openwrt-" ]; then
-              echo "cannot derive the feed branch from SDK_NAME='$SDK_NAME'" >&2
-              exit 1
+            if [ -n "${SDK_PREFIX:-}" ]; then
+              feed_ref=master
+              base_ref=main
+            else
+              feed_ref="openwrt-$(echo "$SDK_NAME" | sed -n 's/^openwrt-sdk-\([0-9]*\.[0-9]*\)\..*/\1/p')"
+              if [ -z "$feed_ref" ] || [ "$feed_ref" = "openwrt-" ]; then
+                echo "cannot derive the feed branch from SDK_NAME='$SDK_NAME'" >&2
+                exit 1
+              fi
+              base_ref="$feed_ref"
             fi
-            base_ref="$feed_ref"
+            echo "using feeds: base=$base_ref packages=$feed_ref luci=$feed_ref routing=$feed_ref"
+            echo "src-git base https://github.com/openwrt/openwrt.git;$base_ref" > feeds.conf
+            echo "src-git packages https://github.com/openwrt/packages.git;$feed_ref" >> feeds.conf
+            echo "src-git luci https://github.com/openwrt/luci.git;$feed_ref" >> feeds.conf
+            echo "src-git routing https://git.openwrt.org/feed/routing.git;$feed_ref"  >> feeds.conf
           fi
-          echo "using feeds: base=$base_ref packages=$feed_ref luci=$feed_ref routing=$feed_ref"
-          echo "src-git base https://github.com/openwrt/openwrt.git;$base_ref" > feeds.conf
-          echo "src-git packages https://github.com/openwrt/packages.git;$feed_ref" >> feeds.conf
-          echo "src-git luci https://github.com/openwrt/luci.git;$feed_ref" >> feeds.conf
-          echo "src-git routing https://git.openwrt.org/feed/routing.git;$feed_ref"  >> feeds.conf
           ./scripts/feeds update -a
           ./scripts/feeds install -a
           cd ..
@@ -322,6 +326,9 @@ jobs:
           echo "CONFIG_AUTOREMOVE=n" >> .config
           echo "CONFIG_LUCI_LANG_zh_Hans=y" >> .config
           cat ../qmodem/.github/workflows/openwrt_package.config >> .config
+          if [ -n "${SDK_CONFIG:-}" ]; then
+            cat "../qmodem/$SDK_CONFIG" >> .config
+          fi
           case "${{ matrix.build_arch }}" in
             x64_apk|arm64_apk)
               echo 'CONFIG_PACKAGE_qmodem-carrier-service=m' >> .config
