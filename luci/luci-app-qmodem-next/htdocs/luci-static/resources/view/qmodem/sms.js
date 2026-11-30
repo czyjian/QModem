@@ -285,10 +285,25 @@ return qmodem.withSmsTabs(view.extend({
 	
 	storageTable.appendChild(storageBody);
 	storageSection.appendChild(storageTable);
+
+	// Group existing controls without replacing them or changing their handlers.
+	settingsSection.classList.add('qmodem-settings-card');
+	settingsSection.insertBefore(E('div', { 'class': 'qmodem-settings-heading' },
+		E('h5', {}, _('时间与号码'))), settingsSection.firstChild);
+	var syncBody = E('tbody', {});
+	Array.prototype.slice.call(settingsBody.children, 3).forEach(function(row) { syncBody.appendChild(row); });
+	var syncSection = E('fieldset', { 'class': 'cbi-section qmodem-settings-card' }, [
+		E('div', { 'class': 'qmodem-settings-heading' }, E('h5', {}, _('接收与同步'))),
+		E('table', { 'class': 'table' }, syncBody)
+	]);
+	storageLegend.remove();
+	storageSection.classList.add('qmodem-settings-card', 'qmodem-settings-storage');
+	storageSection.insertBefore(E('div', { 'class': 'qmodem-settings-heading' },
+		E('h5', {}, _('SMS Storage'))), storageSection.firstChild);
+	setStorageRow.classList.add('qmodem-settings-storage-action');
 	self.showConversationSettings = function() {
 		var dialog = ui.showModal(_('Conversation Settings'), [
-			settingsSection,
-			storageSection,
+			E('div', { 'class': 'qmodem-conversation-settings-body' }, [settingsSection, syncSection, storageSection]),
 			E('div', { 'class': 'right' }, E('button', {
 				'type': 'button', 'class': 'cbi-button cbi-button-neutral',
 				'click': function() { ui.hideModal(); }

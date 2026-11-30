@@ -324,7 +324,7 @@ return view.extend({
 
 			var radioContainer = E('div', { 'class': 'qmodem-dial-mode-options' });
 			availableModes.forEach(function(mode) {
-				var radioWrapper = E('div', { 'class': 'qmodem-dial-mode-option' });
+				var radioWrapper = E('div', { 'class': 'qmodem-dial-mode-option qmodem-choice' });
 				var radio = E('input', {
 					'type': 'radio',
 					'name': 'mode_' + modem.id,
@@ -471,7 +471,7 @@ return view.extend({
 
 			var checkboxContainer = E('div', { 'class': 'cbi-value-field' });
 			availableNetworks.forEach(function(network) {
-				var checkboxWrapper = E('div', { 'style': 'margin: 0 0 5px 0;' });
+				var checkboxWrapper = E('div', { 'class': 'qmodem-choice', 'style': 'margin: 0 0 5px 0;' });
 				var checkbox = E('input', {
 					'type': 'checkbox',
 					'name': 'network_' + modem.id,
@@ -809,9 +809,10 @@ return view.extend({
 			'type': 'checkbox',
 			'id': 'boot_hook_lockcell_' + modem.id
 		});
-		bootHookField.appendChild(bootHookCheckbox);
-		bootHookField.appendChild(E('span', { 'style': 'margin-left: 6px;' },
-			_('Reapply lock cell command after modem initialization')));
+		bootHookField.appendChild(E('label', { 'for': 'boot_hook_lockcell_' + modem.id }, [
+			bootHookCheckbox,
+			E('span', {}, _('Reapply lock cell command after modem initialization'))
+		]));
 		bootHookSection.appendChild(bootHookField);
 		settingsSection.appendChild(bootHookSection);
 
@@ -1299,7 +1300,7 @@ return view.extend({
 				// Create checkboxes for each available band
 				bandData.available_band.forEach(function(band) {
 					var bandWrapper = E('div', { 
-						'class': 'band-container',
+						'class': 'band-container qmodem-choice',
 						'style': 'display: flex; align-items: center; margin: 0 15px 10px 0; min-width: 100px;'
 					});
 
