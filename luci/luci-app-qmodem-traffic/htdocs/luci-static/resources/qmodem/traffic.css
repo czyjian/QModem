@@ -18,10 +18,14 @@
 .qmodem-chart-line.qmodem-chart-upload { stroke-dasharray: 6 4; stroke-width: 1.5; }
 .qmodem-chart-point { fill: currentColor; }
 .qmodem-chart-guide { stroke: var(--muted-foreground, currentColor); stroke-opacity: .5; stroke-dasharray: 3 4; }
+.qmodem-chart-bar .qmodem-chart-legend i { width: 10px; height: 10px; border: 0; border-radius: 3px; background: currentColor; }
+.qmodem-chart-bar-rect { fill: currentColor; transition: opacity .15s ease; }
+.qmodem-chart-bar-rect.qmodem-chart-upload { opacity: .65; }
+.qmodem-chart-hover { fill: var(--muted, currentColor); fill-opacity: .45; pointer-events: none; }
 .qmodem-chart-tooltip {
 	position: absolute; pointer-events: none; z-index: 1; padding: 8px 12px; white-space: pre-line;
 	color: var(--popover-foreground, CanvasText); background: var(--popover, Canvas);
-	border: 1px solid var(--border, GrayText); font: inherit;
+	border: 1px solid var(--border, GrayText); border-radius: 8px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.08); font: inherit;
 }
 .qmodem-chart-tooltip[hidden] { display: none; }
 

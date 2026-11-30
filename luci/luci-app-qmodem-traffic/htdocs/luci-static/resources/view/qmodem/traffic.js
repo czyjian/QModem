@@ -11,7 +11,7 @@
 
 document.head.appendChild(E('link', {
 	'rel':'stylesheet',
-	'href':L.resource('qmodem/traffic.css') + (L.env.resource_version ? '?v='+L.env.resource_version+'&' : '?') + 'layout=native-panels-6'
+	'href':L.resource('qmodem/traffic.css') + (L.env.resource_version ? '?v='+L.env.resource_version+'&' : '?') + 'layout=native-panels-7'
 }));
 
 return view.extend({
@@ -39,7 +39,7 @@ return view.extend({
 				points.push({label:String(day),rx:value.rx || 0,tx:value.tx || 0});
 			}
 			dom.content(daily,traffic.chart(points,false,unitBase));
-			dom.content(monthly,traffic.chart(Object.keys(state.monthly || {}).sort().map(function(key){ return {label:key.replace('-','/'),rx:state.monthly[key].rx,tx:state.monthly[key].tx}; }),false,unitBase));
+			dom.content(monthly,traffic.chart(Object.keys(state.monthly || {}).sort().map(function(key){ return {label:key.replace('-','/'),rx:state.monthly[key].rx,tx:state.monthly[key].tx}; }),false,unitBase,'bar'));
 			dom.content(live,traffic.chart((state.live || []).map(function(p){ return {label:new Date(p.time*1000).toLocaleTimeString(),rx:p.rx,tx:p.tx}; }),true));
 		}
 		var enabled=E('input',{type:'checkbox'}), day=E('input',{type:'number',min:1,max:31,'class':'cbi-input-text'}), time=E('input',{type:'time','class':'cbi-input-text'}), threshold=E('input',{type:'number',min:0,max:1000000,step:0.001,'class':'cbi-input-text'});

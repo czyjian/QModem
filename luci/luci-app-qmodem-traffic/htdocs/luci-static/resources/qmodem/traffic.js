@@ -55,8 +55,8 @@ function smoothPath(coords) {
 }
 
 var chartSequence=0, chartObserver=null, chartTargets=new Map();
-function chart(points, speed, base) {
-	var ns='http://www.w3.org/2000/svg', id='qmodem-area-'+(++chartSequence);
+function chart(points, speed, base, type) {
+	var isBar=type==='bar', ns='http://www.w3.org/2000/svg', id='qmodem-area-'+(++chartSequence);
 	function node(tag,attrs,text) {
 		var el=document.createElementNS(ns,tag);
 		Object.keys(attrs || {}).forEach(function(k){ el.setAttribute(k,attrs[k]); });
@@ -67,18 +67,18 @@ function chart(points, speed, base) {
 	var format=speed ? function(n){return (n*8/1000000).toFixed(2)+' Mbps';} : function(n){return bytes(n,base);};
 	var svg=node('svg',{width:'100%',height:260,role:'img','aria-label':_('Download and upload trends')});
 	var tooltip=E('div',{'class':'qmodem-chart-tooltip',hidden:true});
-	var root=E('div',{'class':'qmodem-chart'},[
+	var root=E('div',{'class':'qmodem-chart'+(isBar?' qmodem-chart-bar':'')},[
 		E('div',{'class':'qmodem-chart-legend'},[
 			E('span',{'class':'qmodem-chart-download'},[E('i',{'aria-hidden':'true'}),_('Download')]),
 			E('span',{'class':'qmodem-chart-upload'},[E('i',{'aria-hidden':'true'}),_('Upload')])
 		]),svg,tooltip
 	]);
-	var width=960, left=96, right=24, top=20, bottom=224, paths=[], guide, markers=[];
+	var width=960, left=96, right=24, top=20, bottom=224, paths=[], guide, markers=[], hoverRect, barSlot=0, barW=0, barGap=0;
 	function draw() {
 		width=Math.max(280,root.getBoundingClientRect().width || 960);
 		left=width<480 ? 82 : 96;
 		svg.setAttribute('viewBox','0 0 '+width+' 260');
-		svg.replaceChildren(); paths=[]; markers=[];
+		svg.replaceChildren(); paths=[]; markers=[]; hoverRect=null;
 		var defs=node('defs'), gradient=node('linearGradient',{id:id,x1:0,y1:0,x2:0,y2:1});
 		gradient.appendChild(node('stop',{offset:'0%','stop-color':'var(--primary, currentColor)','stop-opacity':0.22}));
 		gradient.appendChild(node('stop',{offset:'100%','stop-color':'var(--primary, currentColor)','stop-opacity':0.01}));
@@ -91,6 +91,30 @@ function chart(points, speed, base) {
 			var y=top+j*(bottom-top)/4;
 			svg.appendChild(node('line',{x1:left,y1:y,x2:width-right,y2:y,'class':'qmodem-chart-grid'}));
 			svg.appendChild(node('text',{x:left-12,y:y,'text-anchor':'end','dominant-baseline':'middle','class':'qmodem-chart-axis'},format(max*(4-j)/4)));
+		}
+		if(isBar) {
+			var plotWidth=width-left-right, plotHeight=bottom-top;
+			barSlot=plotWidth/Math.max(1,points.length);
+			barW=Math.min(28,Math.max(6,(barSlot-12)/2));
+			barGap=Math.min(6,Math.max(2,barW*0.25));
+			hoverRect=node('rect',{y:top,height:plotHeight,rx:6,'class':'qmodem-chart-hover',visibility:'hidden'});
+			svg.appendChild(hoverRect);
+			var lastBarX=-Infinity;
+			points.forEach(function(p,i){
+				var cx=left+(i+0.5)*barSlot;
+				paths.push(cx);
+				['rx','tx'].forEach(function(key,series){
+					var h=p[key]>0 ? Math.max(2,p[key]/max*plotHeight) : 0;
+					var bx=series ? cx+barGap/2 : cx-barGap/2-barW;
+					svg.appendChild(node('rect',{x:bx,y:bottom-h,width:barW,height:h,rx:Math.min(4,barW/2),'class':'qmodem-chart-bar-rect '+(series?'qmodem-chart-upload':'qmodem-chart-download')}));
+				});
+				if(cx-lastBarX>=65) {
+					lastBarX=cx;
+					svg.appendChild(node('text',{x:cx,y:250,'text-anchor':'middle','class':'qmodem-chart-axis'},p.label));
+				}
+			});
+			tooltip.hidden=true;
+			return;
 		}
 		['rx','tx'].forEach(function(key,series){
 			var coords=points.map(function(p,i){return [left+i*(width-left-right)/Math.max(1,points.length-1),bottom-p[key]/max*(bottom-top)];});
@@ -112,10 +136,24 @@ function chart(points, speed, base) {
 		['qmodem-chart-download','qmodem-chart-upload'].forEach(function(cls){var marker=node('circle',{r:4,'class':'qmodem-chart-point '+cls,visibility:'hidden'});markers.push(marker);svg.appendChild(marker);});
 		tooltip.hidden=true;
 	}
-	function hide(){ tooltip.hidden=true; if(guide)guide.setAttribute('visibility','hidden'); markers.forEach(function(m){m.setAttribute('visibility','hidden');}); }
+	function hide(){ tooltip.hidden=true; if(hoverRect)hoverRect.setAttribute('visibility','hidden'); if(guide)guide.setAttribute('visibility','hidden'); markers.forEach(function(m){m.setAttribute('visibility','hidden');}); }
 	svg.addEventListener('pointermove',function(event){
-		if(!points.length || !guide) return;
+		if(!points.length) return;
 		var bounds=svg.getBoundingClientRect(), x=(event.clientX-bounds.left)*width/bounds.width;
+		if(isBar) {
+			if(!hoverRect || !barSlot) return;
+			var idx=Math.max(0,Math.min(points.length-1,Math.floor((x-left)/barSlot))), item=points[idx], cx=paths[idx];
+			var hw=Math.min(barSlot*0.88,(barW+barGap+12)*2);
+			hoverRect.setAttribute('x',cx-hw/2);
+			hoverRect.setAttribute('width',hw);
+			hoverRect.setAttribute('visibility','visible');
+			tooltip.textContent=item.label+'\n'+_('Download')+': '+format(item.rx)+'\n'+_('Upload')+': '+format(item.tx)+'\n'+_('合计')+': '+format(item.rx+item.tx);
+			tooltip.hidden=false;
+			tooltip.style.left=Math.max(0,Math.min(root.clientWidth-tooltip.offsetWidth,cx+12))+'px';
+			tooltip.style.top='36px';
+			return;
+		}
+		if(!guide) return;
 		var index=Math.max(0,Math.min(points.length-1,Math.round((x-left)/(width-left-right)*(points.length-1)))), p=points[index];
 		var position=paths[0][index]; guide.setAttribute('x1',position[0]);guide.setAttribute('x2',position[0]);guide.setAttribute('visibility','visible');
 		markers.forEach(function(m,i){m.setAttribute('cx',paths[i][index][0]);m.setAttribute('cy',paths[i][index][1]);m.setAttribute('visibility','visible');});
