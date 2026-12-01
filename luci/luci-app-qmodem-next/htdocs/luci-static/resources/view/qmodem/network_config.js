@@ -1046,7 +1046,7 @@ return view.extend({
 				}
 			} else {
 				container.appendChild(
-					E('div', { 'class': 'dial-log-empty' }, _('Failed to load log'))
+					E('div', { 'class': 'dial-log-empty' }, _('暂无拨号日志'))
 				);
 			}
 		}).catch(function(err) {
