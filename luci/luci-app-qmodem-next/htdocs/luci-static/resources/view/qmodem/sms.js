@@ -526,7 +526,6 @@ return qmodem.withSmsTabs(view.extend({
 
 			// Add click handler
 			row.addEventListener('click', L.bind(function(contact) {
-				L.ui.showModal(_('Loading...'), E('div', { 'class': 'spinning' }));
 				window.location.href = L.url('admin/modem/sms/conversation', encodeURIComponent(contact));
 			}, this, conv.contact));
 
