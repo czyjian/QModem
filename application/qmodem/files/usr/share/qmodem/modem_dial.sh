@@ -1179,6 +1179,11 @@ dial(){
         dial_prepare=$?
     done
     set_if || return 1
+    if [ "$name" = "t99w640" ] && [ -n "$at_port" ] && [ -e "$at_port" ]; then
+        for _sms_cmd in 'AT+CMGF=0' 'AT+CGSMS=2' 'AT+CPMS="ME","ME","ME"' 'AT+CNMI=2,1,0,0,0'; do
+            tom_modem -d "$at_port" -c "$_sms_cmd" >/dev/null 2>&1 || true
+        done
+    fi
     export QMODEM_INTERFACE="$interface_name"
     host_owner=unsupported
     [ "$proto" != dhcp ] || host_owner=netifd
