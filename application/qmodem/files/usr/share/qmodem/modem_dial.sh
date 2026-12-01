@@ -490,7 +490,7 @@ update_config()
     config_get dial_tool $modem_config dial_tool
     config_get pdp_type $modem_config pdp_type
     config_get network_bridge $modem_config network_bridge
-    config_get metric $modem_config metric
+    config_get metric $modem_config metric 10
     config_get at_port $modem_config at_port
     config_get manufacturer $modem_config manufacturer
     config_get modem_model $modem_config name
@@ -954,7 +954,48 @@ set_if()
             uci set dhcp.lan.dhcpv6='relay'
             dhcp_reload_flag=1
         elif [ "$extend_prefix" = "1" ];then
-            uci set network.${interface6_name}.extendprefix=1
+            if [ "$(uci -q get network.${interface6_name}.extendprefix)" != "1" ]; then
+                uci set network.${interface6_name}.extendprefix='1'
+                network_reload_flag=1
+            fi
+            local v6_metric=$(uci -q get network.${interface6_name}.metric)
+            [ -z "$v6_metric" ] && v6_metric="${metric:-10}"
+            case "$v6_metric" in
+                *[!0-9]*) v6_metric=10 ;;
+            esac
+            if [ "$v6_metric" -le 1 ]; then
+                v6_metric=10
+                uci set network.${interface6_name}.metric='10'
+                network_reload_flag=1
+            fi
+            local target_lan_metric=10
+            if [ "$v6_metric" -le 10 ]; then
+                target_lan_metric=$((v6_metric - 1))
+            fi
+            local cur_lan_metric=$(uci -q get network.lan.metric)
+            local need_lan_metric=0
+            if [ -z "$cur_lan_metric" ]; then
+                need_lan_metric=1
+            else
+                case "$cur_lan_metric" in
+                    *[!0-9]*) need_lan_metric=1 ;;
+                    *) [ "$cur_lan_metric" -ge "$v6_metric" ] && need_lan_metric=1 ;;
+                esac
+            fi
+            if [ "$need_lan_metric" = "1" ]; then
+                uci set network.lan.metric="${target_lan_metric}"
+                network_reload_flag=1
+            fi
+            if [ -z "$(uci -q get network.lan.ip6assign)" ]; then
+                uci set network.lan.ip6assign='60'
+                network_reload_flag=1
+            fi
+            if [ "$(uci -q get dhcp.lan.ra)" != "server" ] || [ "$(uci -q get dhcp.lan.dhcpv6)" != "server" ] || [ "$(uci -q get dhcp.lan.ndp)" = "relay" ]; then
+                uci set dhcp.lan.ra='server'
+                uci set dhcp.lan.dhcpv6='server'
+                uci -q delete dhcp.lan.ndp
+                dhcp_reload_flag=1
+            fi
             dhcpv6=$(uci -q get dhcp.${interface6_name})
             if [ -n "$dhcpv6" ];then
                 uci delete dhcp.${interface6_name}
