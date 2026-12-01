@@ -16,7 +16,7 @@ check_t99w640_ifup() {
 	[ "$state" != "disabled" ] || return 0
 	config_get network "$section" network
 	[ -n "$network" ] || return 0
-	if [ "$INTERFACE" = "$network" ] || [ "$INTERFACE" = "${network}v6" ] || [ "$INTERFACE" = "${network}_6" ]; then
+	if [ "$INTERFACE" = "$section" ] || [ "$INTERFACE" = "${section}v6" ] || [ "$INTERFACE" = "${section}_6" ] || [ "$DEVICE" = "$network" ]; then
 		( sleep 2; /usr/sbin/qmodem-settings apply "$section" >/dev/null 2>&1 ) &
 	fi
 }
