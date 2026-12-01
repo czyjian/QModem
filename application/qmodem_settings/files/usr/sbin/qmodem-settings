@@ -150,6 +150,14 @@ apply_one()
 		*) degraded=invalid_sms_storage;;
 	esac
 	[ -n "$degraded" ] || send_at "AT+CPMS=\"$mem1\",\"$mem2\",\"$mem3\"" >/dev/null || degraded=sms_storage_failed
+	case "$model" in
+		t99w640|T99W640)
+			if [ -z "$degraded" ]; then
+				send_at "AT+CMGF=0" >/dev/null || true
+				send_at "AT+CNMI=2,1,0,0,0" >/dev/null || true
+			fi
+			;;
+	esac
 	config_list_foreach "$section" post_init_at_cmds apply_command
 	config_get status "$section" lockcell_boot_hook_enabled 0
 	case "$status" in
