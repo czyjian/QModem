@@ -1,0 +1,25 @@
+#!/bin/sh
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ -x /usr/sbin/qmodem-settings ] || exit 0
+
+. /lib/functions.sh
+
+check_t99w640_ifup() {
+	local section="$1" model state network
+	config_get model "$section" name
+	case "$model" in
+		t99w640|T99W640) ;;
+		*) return 0 ;;
+	esac
+	config_get state "$section" state enabled
+	[ "$state" != "disabled" ] || return 0
+	config_get network "$section" network
+	[ -n "$network" ] || return 0
+	if [ "$INTERFACE" = "$network" ] || [ "$INTERFACE" = "${network}v6" ] || [ "$INTERFACE" = "${network}_6" ]; then
+		( sleep 2; /usr/sbin/qmodem-settings apply "$section" >/dev/null 2>&1 ) &
+	fi
+}
+
+config_load qmodem
+config_foreach check_t99w640_ifup modem-device

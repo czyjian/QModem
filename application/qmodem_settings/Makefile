@@ -23,9 +23,10 @@ define Build/Compile
 endef
 
 define Package/$(PKG_NAME)/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/hotplug.d/iface
 	$(INSTALL_BIN) ./files/usr/sbin/qmodem-settings $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/etc/init.d/qmodem-settings $(1)/etc/init.d/
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/95-qmodem-settings-t99w640 $(1)/etc/hotplug.d/iface/
 endef
 
 $(eval $(call BuildPackage,$(PKG_NAME)))
