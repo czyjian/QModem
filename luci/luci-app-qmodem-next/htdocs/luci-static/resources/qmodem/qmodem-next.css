@@ -117,7 +117,7 @@
 	padding: 14px 16px;
 	border: 1px solid var(--border, var(--border-color-low, #e2e5ed));
 	border-radius: 10px;
-	background: var(--muted, var(--background-color-medium, #f8f9fc));
+	background: var(--panel-bg, var(--background-color-high, #ffffff));
 	color: var(--foreground, inherit);
 }
 
@@ -257,10 +257,16 @@
 }
 
 .sms-message-received {
-	background: var(--muted, var(--background-color-high, #ffffff));
+	background: var(--panel-bg, var(--background-color-high, #ffffff));
 	color: var(--foreground, inherit);
 	border: 1px solid var(--border, var(--border-color-low, #e0e0e0));
 	border-top-left-radius: 2px;
+}
+
+/* Retain the existing muted surfaces in dark mode. */
+[data-darkmode="true"] .qmodem-sms-address,
+[data-darkmode="true"] .sms-message-received {
+	background: var(--muted, var(--background-color-medium, #202124));
 }
 
 .sms-message-sent {

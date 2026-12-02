@@ -10,7 +10,7 @@ return L.Class.extend({
 		var code = E('input', { 'type': 'text', 'class': 'cbi-input-text',
 			'placeholder': _('As entered'), 'maxlength': '4', 'aria-label': _('Country calling code (optional)') });
 		var preview = E('span');
-		var save = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-neutral' }, _('Save for this modem'));
+		var save = E('button', { 'type': 'button', 'class': 'cbi-button cbi-button-save' }, _('Save for this modem'));
 		var field = E('div', { 'class': 'cbi-value' }, [
 			E('label', { 'class': 'cbi-value-title' }, _('Country calling code (optional)')),
 			E('div', { 'class': 'cbi-value-field' }, [ E('div', { 'class': 'qmodem-sms-address' }, [
