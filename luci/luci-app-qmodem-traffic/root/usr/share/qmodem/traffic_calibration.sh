@@ -164,12 +164,13 @@ calibration_tick()
 # Only the local session status is polled; operator usage is fetched once.
 calibration_watch_sim()
 {
-    local section=$1 fields identity fingerprint carrier action response file previous pending temp code revision saved_revision attempts next_at outcome
+    local section=$1 fields identity phone fingerprint carrier action response file previous pending temp code revision saved_revision attempts next_at outcome
     qmodem_valid_instance "$section" || return 0
     [ "$(calibration_config "$section" | jq -r '.simchange_enabled != false')" = true ] || return 0
     fields=$(ubus -S call qmodem sim_info "{\"config_section\":\"$section\"}" 2>/dev/null | jq -c '[.modem_info[]? | {key:.key,value:.value}]|from_entries')
     [ "$(printf '%s' "$fields" | jq -r '.["SIM Status"] // empty')" = ready ] || return 0
     identity=$(printf '%s' "$fields" | jq -r '.IMSI // .ICCID // empty')
+    phone=$(printf '%s' "$fields" | jq -r '.["SIM Number"] // empty' | sed 's/[^0-9]//g;s/^86//')
     printf '%s' "$identity" | grep -Eq '^[0-9]{10,32}$' || return 0
     fingerprint=$(printf '%s' "$identity" | sha256sum | cut -d' ' -f1)
     file="$TRAFFIC_STORE/$section.simwatch.json"
@@ -196,7 +197,7 @@ calibration_watch_sim()
         46003*|46005*|46011*|46012*) carrier=telecom_test; action=shared_status;;
     esac
     [ -n "$carrier" ] || return 0
-    response=$(jq -nc --arg section "$section" --arg identity "$identity" --arg action "$action" '{action:$action,_sim:{section:$section,identity:$identity,phone:$phone}}' |
+    response=$(jq -nc --arg section "$section" --arg identity "$identity" --arg phone "$phone" --arg action "$action" '{action:$action,_sim:{section:$section,identity:$identity,phone:$phone}}' |
         curl --silent --fail --max-time 5 --noproxy '*' -H 'Content-Type: application/json' --data-binary @- "http://127.0.0.1:8788/$carrier/" 2>/dev/null) || return 0
     [ "$(printf '%s' "$response" | jq -r '.logged_in // false')" = true ] || return 0
     revision=$(printf '%s' "$response" | jq -r '.session_revision // 0')

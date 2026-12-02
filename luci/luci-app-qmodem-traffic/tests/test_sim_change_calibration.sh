@@ -18,11 +18,11 @@ test_revision=1
 fail_query=false
 ubus() {
     case "$4" in
-        sim_info) jq -nc --arg identity "$test_identity" --arg ready "$ready" '{modem_info:[{key:"SIM Status",value:$ready},{key:"IMSI",value:$identity}]}' ;;
+        sim_info) jq -nc --arg identity "$test_identity" --arg ready "$ready" '{modem_info:[{key:"SIM Status",value:$ready},{key:"IMSI",value:$identity},{key:"SIM Number",value:"+8613800138000"}]}' ;;
         correct_bytes) echo write >> "$tmp/writes"; echo '{"success":true}';;
     esac
 }
-curl() { cat >/dev/null; jq -nc --argjson logged "$logged" --argjson revision "$test_revision" '{ok:true,logged_in:$logged,session_revision:$revision}'; }
+curl() { jq -e '._sim.phone == "13800138000"' >/dev/null || return 1; jq -nc --argjson logged "$logged" --argjson revision "$test_revision" '{ok:true,logged_in:$logged,session_revision:$revision}'; }
 calibration_probe() {
     echo probe >> "$tmp/probes"
     if [ "$expired" = true ]; then echo '{"available":false,"login_required":true,"reason":"尚未登录或登录已过期"}'; return; fi
