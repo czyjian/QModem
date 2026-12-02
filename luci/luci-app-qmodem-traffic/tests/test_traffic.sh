@@ -129,3 +129,15 @@ echo 'PASS: overview daily totals match history and stay independent of calibrat
 echo 'PASS: binary manual calibration and threshold; legacy decimal inputs unchanged'
 echo 'PASS: billing calendar, IPv4/IPv6 deduplication, counter resets, reboot, cycle rollover and history'
 echo 'PASS: cycle corrections, future increments, persistence, negative offsets, rollover and clear'
+
+# Historical live points must keep one-second detail even with no dashboard open.
+echo '{}' > "$tmp/state"
+i=0
+while [ "$i" -le 125 ]; do
+    sample "$((1000+i*10))" "$((2000+i*5))" "$((1000+i))" c1
+    i=$((i+1))
+done
+jq -e '(.live|length)==120 and
+    ([range(1;(.live|length)) as $i | .live[$i].time-.live[$i-1].time] | all(.==1)) and
+    .total_rx==1250 and .total_tx==625 and .rx_rate==10 and .tx_rate==5' "$tmp/state" >/dev/null
+echo 'PASS: one-second live history, bounded retention and unchanged counter accounting'

@@ -31,5 +31,5 @@
   monthly: (($old.monthly // {}) | .[$s.month] = ((.[$s.month] // {rx:0,tx:0}) | .rx += $delta.rx | .tx += $delta.tx) | to_entries | sort_by(.key) | .[-24:] | from_entries)
 }) as $new |
 $new + {live: ((if $old.boot == $s.boot then $old.live // [] else [] end) as $live |
-  if ($live|length)==0 or $s.now - $live[-1].time >= 10
+  if ($live|length)==0 or $s.now - $live[-1].time >= 1
   then ($live + [{time:$s.now,rx:$new.rx_rate,tx:$new.tx_rate}] | .[-120:]) else $live end)}
