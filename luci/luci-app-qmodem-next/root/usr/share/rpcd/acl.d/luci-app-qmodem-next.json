@@ -16,12 +16,17 @@
           "storage_get"
         ],
         "rc": [
-          "list",
-          "init"
+          "list"
         ],
         "uci": [
           "qmodem",
           "sms_forwarder"
+        ],
+        "luci": [
+          "getInitList"
+        ],
+        "service": [
+          "list"
         ]
       },
       "uci": [
@@ -62,6 +67,12 @@
         "uci": [
           "qmodem",
           "sms_forwarder"
+        ],
+        "rc": [
+          "init"
+        ],
+        "luci": [
+          "setInitAction"
         ]
       },
       "uci": [

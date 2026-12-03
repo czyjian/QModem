@@ -6,6 +6,7 @@
 'require rpc';
 'require ui';
 'require qmodem.qmodem as qmodem';
+'require qmodem.network_service as networkService';
 'require dom';
 'require poll';
 
@@ -16,13 +17,6 @@ document.head.appendChild(E('link', {
 	// versioned like the view scripts, so a package upgrade never serves stale CSS
 	'href': L.resource('qmodem/qmodem-next.css') + (L.env.resource_version ? '?v=' + L.env.resource_version : '')
 }));
-
-var callInitAction = rpc.declare({
-	object: 'luci',
-	method: 'setInitAction',
-	params: ['name', 'action'],
-	expect: { result: false }
-});
 
 return view.extend({
 	isModemDisabled: function(section_or_id) {
@@ -37,7 +31,7 @@ return view.extend({
 	load: function() {
 		return Promise.all([
 			uci.load('qmodem'),
-			qmodem.rcStatus('qmodem_network')
+			networkService.status().catch(function() {return null;})
 		]).then(L.bind(function(results) {
 			this.rcStatusData = results[1];
 			
@@ -73,146 +67,20 @@ return view.extend({
 		// Global Dial Configuration
 		s = m.section(sectionForm.NamedSection, 'main', 'main', _('Global Configuration'));
 
-		o = s.option(form.Flag, 'enable_dial', _('Enable Dial (Global)'));
+		var autostartStatus = s.option(form.DummyValue, '_rc_control', _('Boot autostart'));
+		autostartStatus.rawhtml = true;
+		autostartStatus.cfgvalue = L.bind(function() {
+			return E('div', {id:'rc-control-container'}, this.renderRcControls(this.rcStatusData, true));
+		}, this);
+
+		o = s.option(form.Flag, 'enable_dial', _('Automatic dialing'));
 		o.default = '1';
 		o.rmempty = false;
 
-		// QModem network RC status and control
-		var rcStatus = s.option(form.DummyValue, '_rc_status', _('QModem Network'));
-		rcStatus.rawhtml = true;
-		rcStatus.cfgvalue = L.bind(function() {
-			var status = this.rcStatusData && this.rcStatusData.qmodem_network ? this.rcStatusData.qmodem_network : null;
-			
-			if (!status) {
-				return E('div', { id: 'rc-status-container' }, [
-					E('span', {}, _('Failed to load status'))
-				]);
-			}
-			
-			var enabled = status.enabled === true || status.enabled === 'true';
-			var running = status.running === true || status.running === 'true';
-			
-			return E('div', { id: 'rc-status-container' }, [
-				E('span', {}, _('Enabled') + ': ' + (enabled ? _('Yes') : _('No', 'qmodem'))),
-				E('span', { 'style': 'margin-left: 12px;' }, _('Running') + ': ' + (running ? _('Yes') : _('No', 'qmodem')))
-			]);
-		}, this);
-
-		var rcControl = s.option(form.DummyValue, '_rc_control', _('Control'));
-		rcControl.rawhtml = true;
-		rcControl.cfgvalue = L.bind(function() {
-			var status = this.rcStatusData && this.rcStatusData.qmodem_network ? this.rcStatusData.qmodem_network : null;
-			var enabled = status ? (status.enabled === true || status.enabled === 'true') : false;
-			var running = status ? (status.running === true || status.running === 'true') : false;
-			
-			var buttons = [];
-			
-			// Running control: show Start if not running, show Stop and Restart if running
-			if (!running) {
-				buttons.push(
-					E('button', {
-						'class': 'cbi-button cbi-button-action',
-						'id': 'rc-start-button',
-						'click': ui.createHandlerFn(this, function() {
-							var self = this;
-							return callInitAction('qmodem_network', 'start')
-								.then(function() {
-									ui.addNotification(null, E('p', _('QModem Network started successfully')));
-									return self.updateRcStatus();
-								})
-								.catch(function(err) {
-									ui.addNotification(null, E('p', _('Failed to start QModem Network: ') + err.message), 'error');
-									return self.updateRcStatus();
-								});
-						})
-					}, _('Start'))
-				);
-			} else {
-				buttons.push(
-					E('button', {
-						'class': 'cbi-button cbi-button-reset',
-						'id': 'rc-stop-button',
-						'click': ui.createHandlerFn(this, function() {
-							var self = this;
-							return callInitAction('qmodem_network', 'stop')
-								.then(function() {
-									ui.addNotification(null, E('p', _('QModem Network stopped successfully')));
-									return self.updateRcStatus();
-								})
-								.catch(function(err) {
-									ui.addNotification(null, E('p', _('Failed to stop QModem Network: ') + err.message), 'error');
-									return self.updateRcStatus();
-								});
-						})
-					}, _('Stop'))
-				);
-				buttons.push(
-					E('button', {
-						'class': 'cbi-button cbi-button-apply',
-						'id': 'rc-restart-button',
-						'click': ui.createHandlerFn(this, function() {
-							var self = this;
-							return callInitAction('qmodem_network', 'restart')
-								.then(function() {
-									ui.addNotification(null, E('p', _('QModem Network restarted successfully')));
-									return self.updateRcStatus();
-								})
-								.catch(function(err) {
-									ui.addNotification(null, E('p', _('Failed to restart QModem Network: ') + err.message), 'error');
-									return self.updateRcStatus();
-								});
-						})
-					}, _('Restart'))
-				);
-			}
-			
-			buttons.push(E('span', { 'style': 'opacity: .5;' }, '|'));
-
-			// Enabled control: show Enable if not enabled, show Disable if enabled
-			if (!enabled) {
-				buttons.push(
-					E('button', {
-						'class': 'cbi-button cbi-button-apply',
-						'id': 'rc-enable-button',
-						'click': ui.createHandlerFn(this, function() {
-							var self = this;
-							return callInitAction('qmodem_network', 'enable')
-								.then(function() {
-									ui.addNotification(null, E('p', _('QModem Network enabled successfully')));
-									return self.updateRcStatus();
-								})
-								.catch(function(err) {
-									ui.addNotification(null, E('p', _('Failed to enable QModem Network: ') + err.message), 'error');
-									return self.updateRcStatus();
-								});
-						})
-					}, _('Enable'))
-				);
-			} else {
-				buttons.push(
-					E('button', {
-						'class': 'cbi-button cbi-button-negative',
-						'id': 'rc-disable-button',
-						'click': ui.createHandlerFn(this, function() {
-							var self = this;
-							return callInitAction('qmodem_network', 'disable')
-								.then(function() {
-									ui.addNotification(null, E('p', _('QModem Network disabled successfully')));
-									return self.updateRcStatus();
-								})
-								.catch(function(err) {
-									ui.addNotification(null, E('p', _('Failed to disable QModem Network: ') + err.message), 'error');
-									return self.updateRcStatus();
-								});
-						})
-					}, _('Disable'))
-				);
-			}
-			
-			return E('div', {
-				'id': 'rc-control-container',
-				'style': 'display: flex; flex-wrap: wrap; align-items: center; gap: 8px;'
-			}, buttons);
+		var serviceStatus = s.option(form.DummyValue, '_rc_status', _('Dialing service'));
+		serviceStatus.rawhtml = true;
+		serviceStatus.cfgvalue = L.bind(function() {
+			return E('div', {id:'rc-status-container'}, this.renderRcControls(this.rcStatusData, false));
 		}, this);
 
 	// Dial Configuration Section (Per-Modem)
@@ -775,158 +643,75 @@ return view.extend({
 		}, this), 5);
 	},
 
-	startRcStatusPolling: function() {
-		poll.add(L.bind(function() {
-			this.updateRcStatus();
-		}, this), 10);
+	renderRcControls: function(status, boot) {
+		if (!status) return E('span', {}, _('Failed to load status'));
+		var disabled = !!this.rcActionPending || !L.hasViewPermission();
+		if (boot) return E('input', {
+			type:'checkbox', id:'rc-autostart-checkbox', 'aria-label':_('Boot autostart'),
+			checked:status.enabled || null, disabled:disabled || null,
+			change:L.bind(function(event) {return this.performRcAction(event.currentTarget.checked ? 'enable' : 'disable');}, this)
+		});
+		var running = status.running;
+		var state = running == null ? _('Service status unavailable') : running ? _('Service running') : _('Service stopped');
+		var actions = running == null ? [] : running ? [['stop', _('Stop service')], ['restart', _('Restart service')]] : [['start', _('Start service')]];
+		return E('div', {style:'display:flex;flex-direction:column;align-items:flex-start;gap:8px;'}, [
+			E('span', {role:'status',style:'padding-top:calc(var(--spacing, 0px) * 1);'}, state),
+			E('div', {style:'display:flex;flex-wrap:wrap;gap:8px;'}, actions.map(L.bind(function(item) {
+				return E('button', {type:'button',class:'cbi-button ' + (item[0] === 'stop' ? 'cbi-button-reset' : 'cbi-button-action'),
+					id:'rc-' + item[0] + '-button', disabled:disabled || null,
+					click:ui.createHandlerFn(this, function() {return this.performRcAction(item[0]);})}, item[1]);
+			}, this)))
+		]);
 	},
 
-	updateRcStatus: function() {
-		var statusContainer = document.getElementById('rc-status-container');
-		var controlContainer = document.getElementById('rc-control-container');
-
-		if (!statusContainer || !controlContainer) {
-			return Promise.resolve();
-		}
-
-		return qmodem.rcStatus('qmodem_network').then(L.bind(function(result) {
-			this.rcStatusData = result;
-			var status = result && result.qmodem_network ? result.qmodem_network : null;
-
-			// Update status display
-			while (statusContainer.firstChild) {
-				statusContainer.removeChild(statusContainer.firstChild);
+	renderRcStatus: function() {
+		[['rc-status-container',false],['rc-control-container',true]].forEach(L.bind(function(item) {
+			var container = document.getElementById(item[0]);
+			if (container) {
+				while(container.firstChild) container.removeChild(container.firstChild);
+				container.appendChild(this.renderRcControls(this.rcStatusData,item[1]));
 			}
+		}, this));
+	},
 
-			if (status) {
-				var enabled = status.enabled === true || status.enabled === 'true';
-				var running = status.running === true || status.running === 'true';
+	performRcAction: function(action) {
+		if (this.rcActionPending || !L.hasViewPermission()) return Promise.resolve();
+		this.rcActionPending = true;
+		this.rcStatusRevision = (this.rcStatusRevision || 0) + 1;
+		this.renderRcStatus();
+		return networkService.action(action).then(L.bind(function() {
+			return this.updateRcStatus(true);
+		}, this)).then(function(status) {
+			if (!status) throw new Error(_('Failed to load status'));
+			var matched = action === 'enable' ? status.enabled : action === 'disable' ? !status.enabled : action === 'stop' ? status.running === false : status.running === true;
+			if (!matched) throw new Error(_('The command completed, but the requested state was not reached. Check the dialing switches and service logs.'));
+			var messages = {start:_('Dialing service started'),stop:_('Dialing service stopped'),restart:_('Dialing service restarted'),enable:_('Boot autostart enabled'),disable:_('Boot autostart disabled')};
+			ui.addNotification(null,E('p',messages[action]));
+		}).catch(L.bind(function(error) {
+			ui.addNotification(null,E('p',_('Service operation failed: ') + error.message),'error');
+			return this.updateRcStatus(true).catch(function() {});
+		}, this)).finally(L.bind(function() {
+			this.rcActionPending = false;
+			this.renderRcStatus();
+		}, this));
+	},
 
-				statusContainer.appendChild(E('div', {}, [
-					E('span', {}, _('Enabled') + ': ' + (enabled ? _('Yes') : _('No', 'qmodem'))),
-					E('span', { 'style': 'margin-left: 12px;' }, _('Running') + ': ' + (running ? _('Yes') : _('No', 'qmodem')))
-				]));
+	startRcStatusPolling: function() {
+		poll.add(L.bind(function() {return this.updateRcStatus().catch(function() {});}, this), 10);
+	},
 
-				// Update control buttons
-				while (controlContainer.firstChild) {
-					controlContainer.removeChild(controlContainer.firstChild);
-				}
-
-				var buttons = [];
-
-				// Running control: show Start if not running, show Stop and Restart if running
-				if (!running) {
-					buttons.push(
-						E('button', {
-							'class': 'cbi-button cbi-button-action',
-							'id': 'rc-start-button',
-							'click': ui.createHandlerFn(this, function() {
-								var self = this;
-								return callInitAction('qmodem_network', 'start')
-									.then(function() {
-										ui.addNotification(null, E('p', _('QModem Network started successfully')));
-										return self.updateRcStatus();
-									})
-									.catch(function(err) {
-										ui.addNotification(null, E('p', _('Failed to start QModem Network: ') + err.message), 'error');
-										return self.updateRcStatus();
-									});
-							})
-						}, _('Start'))
-					);
-				} else {
-					buttons.push(
-						E('button', {
-							'class': 'cbi-button cbi-button-reset',
-							'id': 'rc-stop-button',
-							'click': ui.createHandlerFn(this, function() {
-								var self = this;
-								return callInitAction('qmodem_network', 'stop')
-									.then(function() {
-										ui.addNotification(null, E('p', _('QModem Network stopped successfully')));
-										return self.updateRcStatus();
-									})
-									.catch(function(err) {
-										ui.addNotification(null, E('p', _('Failed to stop QModem Network: ') + err.message), 'error');
-										return self.updateRcStatus();
-									});
-							})
-						}, _('Stop'))
-					);
-					buttons.push(
-						E('button', {
-							'class': 'cbi-button cbi-button-apply',
-							'id': 'rc-restart-button',
-							'click': ui.createHandlerFn(this, function() {
-								var self = this;
-								return callInitAction('qmodem_network', 'restart')
-									.then(function() {
-										ui.addNotification(null, E('p', _('QModem Network restarted successfully')));
-										return self.updateRcStatus();
-									})
-									.catch(function(err) {
-										ui.addNotification(null, E('p', _('Failed to restart QModem Network: ') + err.message), 'error');
-										return self.updateRcStatus();
-									});
-							})
-						}, _('Restart'))
-					);
-				}
-
-				buttons.push(E('span', { 'style': 'opacity: .5;' }, '|'));
-
-				// Enabled control: show Enable if not enabled, show Disable if enabled
-				if (!enabled) {
-					buttons.push(
-						E('button', {
-							'class': 'cbi-button cbi-button-apply',
-							'id': 'rc-enable-button',
-							'click': ui.createHandlerFn(this, function() {
-								var self = this;
-								return callInitAction('qmodem_network', 'enable')
-									.then(function() {
-										ui.addNotification(null, E('p', _('QModem Network enabled successfully')));
-										return self.updateRcStatus();
-									})
-									.catch(function(err) {
-										ui.addNotification(null, E('p', _('Failed to enable QModem Network: ') + err.message), 'error');
-										return self.updateRcStatus();
-									});
-							})
-						}, _('Enable'))
-					);
-				} else {
-					buttons.push(
-						E('button', {
-							'class': 'cbi-button cbi-button-negative',
-							'id': 'rc-disable-button',
-							'click': ui.createHandlerFn(this, function() {
-								var self = this;
-								return callInitAction('qmodem_network', 'disable')
-									.then(function() {
-										ui.addNotification(null, E('p', _('QModem Network disabled successfully')));
-										return self.updateRcStatus();
-									})
-									.catch(function(err) {
-										ui.addNotification(null, E('p', _('Failed to disable QModem Network: ') + err.message), 'error');
-										return self.updateRcStatus();
-									});
-							})
-						}, _('Disable'))
-					);
-				}
-
-				buttons.forEach(function(btn) {
-					controlContainer.appendChild(btn);
-				});
-			} else {
-				statusContainer.appendChild(E('span', {}, _('Failed to load status')));
-			}
-		}, this)).catch(L.bind(function(err) {
-			while (statusContainer.firstChild) {
-				statusContainer.removeChild(statusContainer.firstChild);
-			}
-			statusContainer.appendChild(E('span', {}, _('Error: ') + err.message));
+	updateRcStatus: function(force) {
+		if (this.rcActionPending && !force) return Promise.resolve();
+		if (!document.getElementById('rc-status-container') || !document.getElementById('rc-control-container')) return Promise.resolve();
+		var revision = this.rcStatusRevision = (this.rcStatusRevision || 0) + 1;
+		return networkService.status().then(L.bind(function(status) {
+			if (revision !== this.rcStatusRevision) return null;
+			this.rcStatusData = status;
+			this.renderRcStatus();
+			return status;
+		}, this)).catch(L.bind(function(error) {
+			if (revision === this.rcStatusRevision) {this.rcStatusData=null;this.renderRcStatus();}
+			throw error;
 		}, this));
 	},
 

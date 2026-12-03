@@ -128,11 +128,11 @@ const document = {
 
 const source = fs.readFileSync(path.join(__dirname, '../htdocs/luci-static/resources/view/qmodem/network_config.js'), 'utf8');
 const api = new Function(
-	'view', 'form', 'sectionForm', 'uci', 'rpc', 'ui', 'qmodem', 'dom', 'poll', 'document', 'E', 'L', '_',
+	'view', 'form', 'sectionForm', 'uci', 'rpc', 'ui', 'qmodem', 'dom', 'poll', 'document', 'E', 'L', '_', 'networkService',
 	source
 )(
 	{ extend: obj => obj }, form, sectionForm, uci, { declare: () => () => {} }, ui, qmodem, {}, poll, document, E,
-	{ resource: s => s, env: {}, bind: (fn, obj) => fn.bind(obj) }, s => s
+	{ resource: s => s, env: {}, hasViewPermission: () => true, bind: (fn, obj) => fn.bind(obj) }, s => s, { status: async () => ({enabled:true,running:true}) }
 );
 
 (async () => {

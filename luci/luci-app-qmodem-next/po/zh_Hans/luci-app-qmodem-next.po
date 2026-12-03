@@ -3104,3 +3104,75 @@ msgstr "已发送"
 
 msgid "Conversation Settings"
 msgstr "会话设置"
+
+msgid "Dialing service"
+msgstr "拨号服务"
+
+msgid "Boot autostart"
+msgstr "开机自启"
+
+msgid "Controls all modems. Connection status is shown in the list below."
+msgstr "管理所有模组；联网状态见下方列表。"
+
+msgid "Only affects startup after reboot; does not start or stop the current service."
+msgstr "仅影响开机启动，不会启动或停止当前服务。"
+
+msgid "Autostart enabled"
+msgstr "已开启"
+
+msgid "Autostart disabled"
+msgstr "已关闭"
+
+msgid "Service status unavailable"
+msgstr "运行状态不可用"
+
+msgid "Service running"
+msgstr "运行中"
+
+msgid "Service stopped"
+msgstr "已停止"
+
+msgid "Disable autostart"
+msgstr "关闭开机启动"
+
+msgid "Enable autostart"
+msgstr "开启开机启动"
+
+msgid "Stop service"
+msgstr "停止服务"
+
+msgid "Restart service"
+msgstr "重启服务"
+
+msgid "Start service"
+msgstr "启动服务"
+
+msgid "The command completed, but the requested state was not reached. Check the dialing switches and service logs."
+msgstr "命令已执行，但未达到目标状态。请检查拨号开关和服务日志。"
+
+msgid "Dialing service started"
+msgstr "拨号服务已启动"
+
+msgid "Dialing service stopped"
+msgstr "拨号服务已停止"
+
+msgid "Dialing service restarted"
+msgstr "拨号服务已重启"
+
+msgid "Boot autostart enabled"
+msgstr "开机自启已开启"
+
+msgid "Boot autostart disabled"
+msgstr "开机自启已关闭"
+
+msgid "Service operation failed: "
+msgstr "服务操作失败："
+
+msgid "Automatic dialing (global)"
+msgstr "自动拨号（全局）"
+
+msgid "When the service starts, automatically dial modems with dialing enabled."
+msgstr "服务启动时，自动为已启用拨号的模组拨号。"
+
+msgid "Automatic dialing"
+msgstr "自动拨号"
