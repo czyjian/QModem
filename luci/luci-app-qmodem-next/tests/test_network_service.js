@@ -16,13 +16,16 @@ function makeView(service,notices=[]){return new Function('view','document','E',
  a=adapter({rc:{init:{}},luci:{setInitAction:{}}},{'rc.init':1,'luci.setInitAction':{result:true}});await assert.rejects(a.api.action('stop'),/failed/);assert.equal(a.calls.length,1);
  a=adapter({rc:{init:{}}},{'rc.init':new Error('Permission denied')});await assert.rejects(a.api.action('stop'),/Permission denied/);assert.equal(a.calls.length,1);
  await assert.rejects(a.api.action('invalid'),/Unsupported/);
+ const autostartStart=viewSource.indexOf("s.option(form.Flag, 'network_autostart'");
+ const autostartEnd=viewSource.indexOf("s.option(form.Flag, 'enable_dial'",autostartStart);
+ assert(autostartStart>=0 && autostartEnd>autostartStart);
+ const autostartField=viewSource.slice(autostartStart,autostartEnd);
+ assert(!autostartField.includes('performRcAction'));assert(!autostartField.includes('change:'));
  const view=makeView({});
  const running=view.renderRcControls({running:true,enabled:false},false).children[1].children;
  assert.deepEqual(running.map(x=>x.attrs.id),['rc-stop-button','rc-restart-button']);
  assert(running.every(x=>x.attrs.disabled===null), 'LuCI must omit the disabled attribute on enabled buttons');
  view.rcActionPending=true;assert.equal(view.renderRcControls({running:true,enabled:true},false).children[1].children[0].attrs.disabled,true);view.rcActionPending=false;
- const boot=view.renderRcControls({running:true,enabled:false},true);assert.equal(boot.tag,'input');assert.equal(boot.attrs.type,'checkbox');assert.equal(boot.attrs.checked,null);assert.equal(boot.attrs.disabled,null);
- let checkboxAction;view.performRcAction=action=>{checkboxAction=action;};boot.attrs.change({currentTarget:{checked:true}});assert.equal(checkboxAction,'enable');boot.attrs.change({currentTarget:{checked:false}});assert.equal(checkboxAction,'disable');
  const notices=[];let actionCalls=0,resolve;
  const pending=new Promise(r=>resolve=r);
  const ui=makeView({action:()=>{actionCalls++;return pending;}},notices);ui.renderRcStatus=()=>{};ui.updateRcStatus=async()=>({enabled:false,running:true});

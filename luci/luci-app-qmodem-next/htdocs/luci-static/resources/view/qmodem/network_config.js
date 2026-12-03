@@ -67,10 +67,12 @@ return view.extend({
 		// Global Dial Configuration
 		s = m.section(sectionForm.NamedSection, 'main', 'main', _('Global Configuration'));
 
-		var autostartStatus = s.option(form.DummyValue, '_rc_control', _('Boot autostart'));
-		autostartStatus.rawhtml = true;
-		autostartStatus.cfgvalue = L.bind(function() {
-			return E('div', {id:'rc-control-container'}, this.renderRcControls(this.rcStatusData, true));
+		var autostartStatus = s.option(form.Flag, 'network_autostart', _('Boot autostart'));
+		autostartStatus.rmempty = false;
+		autostartStatus.cfgvalue = L.bind(function(section_id) {
+			var value = uci.get('qmodem', section_id, 'network_autostart');
+			if (value != null) return value;
+			return this.rcStatusData && this.rcStatusData.enabled ? '1' : '0';
 		}, this);
 
 		o = s.option(form.Flag, 'enable_dial', _('Automatic dialing'));
@@ -643,14 +645,10 @@ return view.extend({
 		}, this), 5);
 	},
 
-	renderRcControls: function(status, boot) {
+	renderRcControls: function(status) {
 		if (!status) return E('span', {}, _('Failed to load status'));
 		var disabled = !!this.rcActionPending || !L.hasViewPermission();
-		if (boot) return E('input', {
-			type:'checkbox', id:'rc-autostart-checkbox', 'aria-label':_('Boot autostart'),
-			checked:status.enabled || null, disabled:disabled || null,
-			change:L.bind(function(event) {return this.performRcAction(event.currentTarget.checked ? 'enable' : 'disable');}, this)
-		});
+
 		var running = status.running;
 		var state = running == null ? _('Service status unavailable') : running ? _('Service running') : _('Service stopped');
 		var actions = running == null ? [] : running ? [['stop', _('Stop service')], ['restart', _('Restart service')]] : [['start', _('Start service')]];
@@ -665,13 +663,11 @@ return view.extend({
 	},
 
 	renderRcStatus: function() {
-		[['rc-status-container',false],['rc-control-container',true]].forEach(L.bind(function(item) {
-			var container = document.getElementById(item[0]);
-			if (container) {
-				while(container.firstChild) container.removeChild(container.firstChild);
-				container.appendChild(this.renderRcControls(this.rcStatusData,item[1]));
-			}
-		}, this));
+		var container = document.getElementById('rc-status-container');
+		if (container) {
+			while(container.firstChild) container.removeChild(container.firstChild);
+			container.appendChild(this.renderRcControls(this.rcStatusData));
+		}
 	},
 
 	performRcAction: function(action) {
@@ -702,7 +698,7 @@ return view.extend({
 
 	updateRcStatus: function(force) {
 		if (this.rcActionPending && !force) return Promise.resolve();
-		if (!document.getElementById('rc-status-container') || !document.getElementById('rc-control-container')) return Promise.resolve();
+		if (!document.getElementById('rc-status-container')) return Promise.resolve();
 		var revision = this.rcStatusRevision = (this.rcStatusRevision || 0) + 1;
 		return networkService.status().then(L.bind(function(status) {
 			if (revision !== this.rcStatusRevision) return null;

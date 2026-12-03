@@ -1,0 +1,4 @@
+{
+  "config": "qmodem",
+  "exec": "/usr/share/qmodem/sync_network_autostart.sh"
+}

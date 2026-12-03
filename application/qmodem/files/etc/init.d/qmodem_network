@@ -50,6 +50,8 @@ stop_service(){
 
 reload_service()
 {
+    # Legacy ucitrack reloads this script directly after applying qmodem.
+    [ ! -x "$SCRIPT_DIR/sync_network_autostart.sh" ] || "$SCRIPT_DIR/sync_network_autostart.sh"
     force_stop=0
     mkdir -p $MODEM_RUNDIR
     sleep 1
