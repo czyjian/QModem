@@ -590,6 +590,25 @@ set_lockband()
 }
 
 _get_voltage(){
+    if [ "$(uci -q get qmodem.$config_section.name)" = t99w640 ]; then
+        local port dev driver raw
+        [ -x /usr/libexec/qmodem-t99-pmic ] || return 0
+        case "$at_port" in /dev/wwan*at*) ;; *) return 0 ;; esac
+        dev=$(readlink -f "/sys/class/wwan/${at_port##*/}") || return 0
+        while [ "$dev" != / ] && [ ! -f "$dev/vendor" ]; do dev=$(dirname "$dev"); done
+        [ "$dev" != / ] || return 0
+        driver=$(readlink "$dev/driver")
+        [ "${driver##*/}" = qmodem-t99-voltage ] || return 0
+        for port in /sys/class/wwan/*firehose*; do
+            [ -e "$port" ] || continue
+            case "$(readlink -f "$port")" in "$dev"/*) ;; *) continue ;; esac
+            raw=$(ADB_DEVICE="/dev/${port##*/}" timeout 3 /usr/libexec/qmodem-t99-pmic 2>/dev/null) || return 0
+            voltage=$(printf '%s\n' "$raw" | awk '/^[0-9]+[[:space:]]*$/ && $1 > 0 && $1 <= 6000000 {printf "%.0f", $1/1000; exit}')
+            [ -z "$voltage" ] || add_plain_info_entry voltage "$voltage mV" Voltage
+            return 0
+        done
+        return 0
+    fi
     voltage=$(cmd_pcvolt_query "$at_port" | grep -o 'Power supply voltage: [0-9]* mV'|grep -o '[0-9]*' )
     [ -n "$voltage" ] && {
         add_plain_info_entry "voltage" "$voltage mV" "Voltage" 

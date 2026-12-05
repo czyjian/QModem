@@ -19,6 +19,11 @@ PKG_PROVIDES:=qmodem-luci-ui
 
 # Match the translation's build mode to the main package without a dependency cycle.
 define Package/luci-app-qmodem-next/config
+	config PACKAGE_qmodem_T99_VOLTAGE
+		bool "Experimental T99W640 PCIe voltage reading"
+		depends on PACKAGE_qmodem_GENERIC_MHI_PCIe_DRIVER && TARGET_x86_64
+		default n
+
   config PACKAGE_luci-i18n-qmodem-next-zh-cn
     default PACKAGE_luci-app-qmodem-next
 endef

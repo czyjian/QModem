@@ -1,0 +1,28 @@
+#!/bin/sh /etc/rc.common
+START=69
+
+boot() {
+    local dev id driver
+    for dev in /sys/bus/pci/devices/*; do
+        [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x105b ] || continue
+        [ "$(cat "$dev/device" 2>/dev/null)" = 0xe118 ] || continue
+        driver=$(readlink "$dev/driver")
+        case "${driver##*/}" in
+            qmodem-t99-voltage) continue ;;
+            mhi-pci-generic|'') ;;
+            *) continue ;;
+        esac
+        modprobe mhi_t99_adb && modprobe mhi_t99_pci || return 1
+        [ -L "$dev/driver/module" ] && [ "$(basename "$(readlink "$dev/driver/module")")" = mhi_t99_pci ] && continue
+        id=${dev##*/}
+        printf '%s' qmodem-t99-voltage > "$dev/driver_override" || continue
+        if [ -n "$driver" ] && ! printf '%s' "$id" > "$dev/driver/unbind"; then
+            printf '\n' > "$dev/driver_override"
+            continue
+        fi
+        if ! printf '%s' "$id" > /sys/bus/pci/drivers/qmodem-t99-voltage/bind; then
+            printf '\n' > "$dev/driver_override"
+            printf '%s' "$id" > /sys/bus/pci/drivers_probe
+        fi
+    done
+}
