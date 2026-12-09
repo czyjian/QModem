@@ -619,6 +619,9 @@
 				"查询网络及载波信息 > AT+DEBUG?": "AT+DEBUG?"
 			},
 			{
+				"查询版本信息 > AT+VERSION?": "AT+VERSION?"
+			},
+			{
 				"获取模组温度 > AT+TEMP?": "AT+TEMP?"
 			},
 			{

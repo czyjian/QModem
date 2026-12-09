@@ -563,6 +563,9 @@
                 "Query Network and Carrier Information > AT+DEBUG?": "AT+DEBUG?"
             },
             {
+                "Query Version Information > AT+VERSION?": "AT+VERSION?"
+            },
+            {
                 "Get Module Temperature > AT+TEMP?": "AT+TEMP?"
             },
             {
