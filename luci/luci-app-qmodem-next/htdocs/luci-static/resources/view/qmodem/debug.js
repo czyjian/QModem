@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require ui';
 'require dom';
 'require qmodem.qmodem as qmodem';
@@ -19,11 +20,11 @@ return view.extend({
 
 	render: function(modems) {
 		if (!modems || modems.length === 0) {
-			return E('div', { 'class': 'alert-message warning' }, 
-				_('No modem configured.'));
+			return signalDesk.placeholder(_('AT Debug'), _('Select a modem and inspect its command response.'), 'at', _('No modem configured.'));
 		}
 
-		var container = E('div', { 'class': 'cbi-map' });
+		var container = signalDesk.mount(E('div', { 'class': 'cbi-map' }),
+			_('AT Debug'), _('Select a modem and inspect its command response.'), 'at');
 
 		// Create modem selector section (similar to overview)
 		var selectorSection = E('fieldset', { 'class': 'cbi-section' });
@@ -227,7 +228,7 @@ return view.extend({
 			
 			var responseDiv = E('textarea', {
 				'id': 'at_response_' + modem.id,
-				'style': 'padding: 10px; overflow-y: auto; font-family: monospace; white-space: pre-wrap; width: 80%;',
+				'class': 'qmodem-at-output',
 				'rows': 20,
 				'readonly': 'readonly',
 			}, _('Click "Send AT Command" to execute'));

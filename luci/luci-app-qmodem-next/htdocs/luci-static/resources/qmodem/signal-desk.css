@@ -1,0 +1,95 @@
+/* Page-scoped styling: the optional QModem UI still works in Bootstrap. */
+.qmodem-desk {
+	--qm-surface: var(--panel-bg, Canvas);
+	--qm-text: var(--foreground, CanvasText);
+	--qm-muted: var(--muted-foreground, #667085);
+	--qm-line: var(--panel-border, #d0d5dd);
+	--qm-accent: var(--sidebar-active-fg, #1759a8);
+	--qm-tint: var(--primary-a10, #eef5ff);
+	min-width: 0;
+}
+.qmodem-desk .qmodem-desk-heading {
+	display: grid;
+	gap: .25rem;
+	margin: 0 0 1.25rem;
+	padding: 1rem 1.25rem;
+	border: 1px solid var(--qm-line);
+	border-radius: 1rem;
+	background: linear-gradient(115deg, var(--qm-tint), transparent 75%), var(--qm-surface);
+	color: var(--qm-text);
+}
+.qmodem-desk .qmodem-desk-heading h2 {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	font-size: clamp(1.25rem, 1rem + 1vw, 1.75rem);
+	line-height: 1.2;
+	letter-spacing: -.025em;
+}
+.qmodem-desk-kicker {
+	color: var(--qm-accent);
+	font-size: .6875rem;
+	font-weight: 700;
+	letter-spacing: .12em;
+	text-transform: uppercase;
+}
+.qmodem-desk-heading p {
+	margin: .2rem 0 0;
+	color: var(--qm-muted);
+	font-size: .875rem;
+	line-height: 1.5;
+}
+.qmodem-desk > fieldset.cbi-section:has(#modem_selector) {
+	border-radius: .875rem;
+}
+.qmodem-desk :is(.qmodem-overview-number, .qmodem-chart-axis, .sms-message-time) {
+	font-variant-numeric: tabular-nums;
+}
+.qmodem-desk :is(.cbi-button, .cbi-input-select):focus-visible {
+	outline: 2px solid var(--ring, var(--qm-accent));
+	outline-offset: 2px;
+}
+.qmodem-desk--at #at_interface_container {
+	min-width: 0;
+}
+.qmodem-desk--at .qmodem-at-output {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	max-height: 22rem;
+	overflow: auto;
+	padding: .875rem;
+	border: 1px solid var(--qm-line);
+	border-radius: .75rem;
+	background: var(--terminal-bg, #162538);
+	color: var(--terminal-foreground, #c2f1dc);
+	font-family: var(--font-mono, monospace);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.qmodem-desk--conversation .sms-conversation-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .5rem;
+	padding: .875rem;
+	border: 1px solid var(--qm-line);
+	border-radius: .875rem;
+	background: var(--qm-surface);
+}
+.qmodem-desk--conversation .sms-messages-area {
+	border-color: var(--qm-line);
+	border-radius: 1rem;
+}
+.qmodem-desk--conversation .sms-message-bubble {
+	overflow-wrap: anywhere;
+}
+.qmodem-desk--traffic .qmodem-chart {
+	background: var(--qm-surface);
+	border-radius: .75rem;
+}
+@media (max-width: 48rem) {
+	.qmodem-desk .qmodem-desk-heading { padding: .875rem; }
+	.qmodem-desk--conversation .sms-conversation-header h2 { overflow-wrap: anywhere; }
+}

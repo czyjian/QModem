@@ -3707,3 +3707,24 @@ msgstr ""
 
 msgid "Cellular"
 msgstr ""
+
+msgid "Inspect the current modem, radio signal and connection."
+msgstr ""
+
+msgid "Manage how each modem connects and brings up its interfaces."
+msgstr ""
+
+msgid "Select a modem and inspect its command response."
+msgstr ""
+
+msgid "Inspect or change radio preferences and band settings."
+msgstr ""
+
+msgid "Read and manage messages on the selected modem."
+msgstr ""
+
+msgid "Detect hardware and review modem registration."
+msgstr ""
+
+msgid "View live usage, quota and historical traffic."
+msgstr ""

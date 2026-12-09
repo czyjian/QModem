@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require form';
 'require qmodem.form-sections as sectionForm';
 'require uci';
@@ -556,6 +557,8 @@ return view.extend({
 	o.placeholder = _('e.g.') + ' 1';
 	o.modalonly = true;
 
-		return m.render();
+		return m.render().then(function(rendered) {
+			return signalDesk.mount(rendered, _('Modem Probe'), _('Detect hardware and review modem registration.'), 'probe');
+		});
 	}
 });

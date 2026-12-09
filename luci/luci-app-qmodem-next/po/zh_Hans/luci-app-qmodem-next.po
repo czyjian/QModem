@@ -3176,3 +3176,24 @@ msgstr "服务启动时，自动为已启用拨号的模组拨号。"
 
 msgid "Automatic dialing"
 msgstr "自动拨号"
+
+msgid "Inspect the current modem, radio signal and connection."
+msgstr "查看当前模组、蜂窝信号和连接状态。"
+
+msgid "Manage how each modem connects and brings up its interfaces."
+msgstr "管理各模组的拨号方式和网络接口。"
+
+msgid "Select a modem and inspect its command response."
+msgstr "选择模组并查看 AT 命令返回结果。"
+
+msgid "Inspect or change radio preferences and band settings."
+msgstr "查看或调整网络偏好和频段设置。"
+
+msgid "Read and manage messages on the selected modem."
+msgstr "查看和管理所选模组的短信。"
+
+msgid "Detect hardware and review modem registration."
+msgstr "探测硬件并检查模组注册状态。"
+
+msgid "View live usage, quota and historical traffic."
+msgstr "查看实时用量、流量配额和历史统计。"

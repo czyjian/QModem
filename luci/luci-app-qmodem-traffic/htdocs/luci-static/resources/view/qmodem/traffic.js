@@ -1,6 +1,7 @@
 'use strict';
 'require qmodem.tips as tips';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require uci';
 'require poll';
 'require ui';
@@ -20,7 +21,7 @@ return view.extend({
 		// Refresh the navigation on the next load after installing the new page.
 		ui.menu.flushCache();
 		var modems = qmodem.getModemDevices(true);
-		if (!modems.length) return E('p', {}, _('No modems configured.'));
+		if (!modems.length) return signalDesk.placeholder(_('Traffic Monitor'), _('View live usage, quota and historical traffic.'), 'traffic', _('No modems configured.'));
 		var selector = E('select', {'class':'cbi-input-select',id:'modem_selector'}, modems.map(function(m) { return E('option', {value:m['.name']},qmodem.formatModemName(m.name,m.alias,m['.name']) + (m.state === 'disabled' || !m.at_port ? '（不可用）' : '')); }));
 		var query = trafficQuery.create(selector), unitBase=1024;
 		var unitNote=E('span');
@@ -196,7 +197,7 @@ return view.extend({
 		});
 		window.addEventListener('hashchange', function() { show(location.hash.slice(1)); });
 		show(location.hash.slice(1));
-		return E('div', {'class':'cbi-map qmodem-traffic-page'}, [
+		return signalDesk.mount(E('div', {'class':'cbi-map qmodem-traffic-page'}, [
 			tabs,
 			E('fieldset', {'class':'cbi-section'}, [
 				E('table', {'class':'table', style:'margin-bottom:0;'}, [E('tbody', {}, [E('tr', {'class':'tr'}, [
@@ -205,7 +206,7 @@ return view.extend({
 				])])])
 			]),
 			monitorPanel, queryPanel
-		]);
+		]), _('Traffic Monitor'), _('View live usage, quota and historical traffic.'), 'traffic');
 	},
 	handleSaveApply:null, handleSave:null, handleReset:null
 });

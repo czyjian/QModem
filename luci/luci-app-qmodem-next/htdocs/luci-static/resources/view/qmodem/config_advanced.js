@@ -1,6 +1,7 @@
 'use strict';
 'require qmodem.tips as tips';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require ui';
 'require dom';
 'require qmodem.qmodem as qmodem';
@@ -21,11 +22,11 @@ return view.extend({
 
 	render: function(modems) {
 		if (!modems || modems.length === 0) {
-			return E('div', { 'class': 'alert-message warning' }, 
-				_('No modem configured.'));
+			return signalDesk.placeholder(_('Advanced Configuration'), _('Inspect or change radio preferences and band settings.'), 'advanced', _('No modem configured.'));
 		}
 
-		var container = E('div', { 'class': 'cbi-map' });
+		var container = signalDesk.mount(E('div', { 'class': 'cbi-map' }),
+			_('Advanced Configuration'), _('Inspect or change radio preferences and band settings.'), 'advanced');
 
 		// Create modem selector section
 		var selectorSection = E('fieldset', {'class': 'cbi-section' });

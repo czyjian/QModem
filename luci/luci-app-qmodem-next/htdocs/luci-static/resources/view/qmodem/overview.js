@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require poll';
 'require ui';
 'require dom';
@@ -535,11 +536,11 @@ return view.extend({
 		var modems = this.getModemList();
 		
 		if (modems.length === 0) {
-			return E('div', { 'class': 'alert-message warning' }, 
-				_('No modems configured or all modems are disabled.'));
+			return signalDesk.placeholder(_('Overview'), _('Inspect the current modem, radio signal and connection.'), 'overview', _('No modems configured or all modems are disabled.'));
 		}
 
-		var container = E('div', { 'class': 'cbi-map' });
+		var container = signalDesk.mount(E('div', { 'class': 'cbi-map' }),
+			_('Overview'), _('Inspect the current modem, radio signal and connection.'), 'overview');
 		
 		// Create modem selector section
 		var selectorSection = E('fieldset', { 'class': 'cbi-section' });

@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require poll';
 'require ui';
 'require dom';
@@ -74,7 +75,7 @@ return view.extend({
 				_('No modems configured or all modems are disabled.'));
 		}
 
-		var container = E('div', { 'class': 'cbi-map' });
+		var container = signalDesk.mount(E('div', { 'class': 'cbi-map' }), null, null, 'conversation');
 
 		// Keep one selector shared by conversation loading and the reply form.
 		var select = E('select', {

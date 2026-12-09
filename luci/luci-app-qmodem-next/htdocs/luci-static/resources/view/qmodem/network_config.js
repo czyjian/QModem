@@ -1,5 +1,6 @@
 'use strict';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require form';
 'require qmodem.form-sections as sectionForm';
 'require uci';
@@ -455,7 +456,7 @@ return view.extend({
 			this.startStatusIndicatorPolling();
 			// Start polling for RC status
 			this.startRcStatusPolling();
-			return rendered;
+			return signalDesk.mount(rendered, _('Dial Configuration'), _('Manage how each modem connects and brings up its interfaces.'), 'dial');
 		}, this));
 	},
 

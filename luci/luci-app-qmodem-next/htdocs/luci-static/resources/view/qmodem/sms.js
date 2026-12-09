@@ -1,6 +1,7 @@
 'use strict';
 'require qmodem.tips as tips';
 'require view';
+'require qmodem.signal-desk as signalDesk';
 'require poll';
 'require ui';
 'require dom';
@@ -50,7 +51,8 @@ return qmodem.withSmsTabs(view.extend({
 
 	render: function(modems) {
 		var self = this;
-		var container = E('div', { 'class': 'cbi-map' });
+		var container = signalDesk.mount(E('div', { 'class': 'cbi-map' }),
+			_('SMS Messages'), _('Read and manage messages on the selected modem.'), 'sms');
 		var checkboxLine = tips.checkboxLine, helpField = tips.helpField;
 
 
