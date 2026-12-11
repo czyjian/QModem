@@ -10,6 +10,8 @@ assert.equal(traffic.bytes(1000000000,1000),'1.00 GB');
 assert.equal(traffic.bytes(NaN),'0 B');
 const state = {config:{enabled:true,threshold_gb:1},now:100,since:90,cycle_rx:600000000,cycle_tx:500000000,total_rx:700000000,total_tx:500000000,rx_rate:125000,tx_rate:12500,exceeded:true};
 let text = JSON.stringify(traffic.summary(state));
+assert(text.includes('Current download / upload'));
+assert(!JSON.stringify(traffic.summary(state, true)).includes('Current download / upload'));
 assert(text.includes('Traffic usage has reached the configured threshold.'));
 assert(text.includes('1.02 GB'));
 assert(text.includes('1.00 / 0.10 Mbps'));

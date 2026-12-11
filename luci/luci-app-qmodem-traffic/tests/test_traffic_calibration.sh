@@ -8,6 +8,12 @@ trap 'rm -rf "$tmp"' EXIT
 state='{"config":{"enabled":true,"reset_day":1,"reset_hour":0,"reset_minute":0},"now":1000,"stale":false,"cycle":"2026-11-01 00:00"}'
 usage='{"used_mb":1024,"total_mb":2048,"updated_at":1000}'
 calibration_evaluate "$state" "$usage" 2026-11 1000 | jq -e '.available and .target_bytes==1073741824 and .threshold_bytes==2147483648' >/dev/null
+mixed='{"used_mb":4096,"total_mb":63488,"updated_at":1000,"details":[{"name":"通用流量","remaining_mb":1024,"total_mb":2048},{"name":"定向流量（上月结转入）","used_mb":3072,"total_mb":30720},{"name":"定向流量","used_mb":0,"total_mb":30720}]}'
+calibration_evaluate "$state" "$mixed" 2026-11 1000 | jq -e '.available and .target_bytes==1073741824 and .threshold_bytes==2147483648' >/dev/null
+for change in '.details |= .[1:]' '.details[0].total_mb=null' '.breakdown_available=false'; do
+    changed=$(printf '%s' "$mixed" | jq -c "$change")
+    calibration_evaluate "$state" "$changed" 2026-11 1000 | jq -e '.available==false' >/dev/null
+done
 calibration_evaluate "$state" '{"used_mb":0,"total_mb":1024,"updated_at":1000}' 2026-11 1000 | jq -e '.available and .target_bytes==0' >/dev/null
 for bad in '{"updated_at":1000}' '{"used_mb":null,"updated_at":1000}' '{"used_mb":-1,"updated_at":1000}' '{"used_mb":1,"total_mb":2048,"updated_at":800}' '{"used_mb":1,"total_mb":2048,"updated_at":2000}'; do
     calibration_evaluate "$state" "$bad" 2026-11 1000 | jq -e '.available==false' >/dev/null

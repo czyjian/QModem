@@ -186,13 +186,12 @@ return baseclass.extend({
 	cycleBreakdown: cycleBreakdown,
 	formatDate: formatDate,
 	chart: chart,
-	summary: function(s) {
+	summary: function(s, hideLiveSpeed) {
 		if (!s.config || !s.config.enabled) return E('p', {}, _('Traffic monitoring is disabled.'));
 		if (!s.now) return E('p', {}, _('Waiting for the first traffic sample...'));
 		var bytes=function(n){return formatBytes(n,s.unit_base);}, quota=(s.config.threshold_bytes!=null?s.config.threshold_bytes:s.config.threshold_gb*1e9)/Math.pow(s.unit_base===1000?1000:1024,3), quotaText=Number(quota.toFixed(3))+' GB';
 		var today=(s.daily || {})[s.day] || {}, todayRx=today.rx || 0, todayTx=today.tx || 0;
 		var rows = [
-			[_('Current download / upload'), (s.rx_rate * 8 / 1000000).toFixed(2) + ' / ' + (s.tx_rate * 8 / 1000000).toFixed(2) + ' Mbps'],
 			[_('本周期已用流量'), bytes(cycleTotal(s))],
 			[_('本周期剩余流量'), quota > 0 ? bytes(Math.max(0, quota * Math.pow(s.unit_base===1000?1000:1024,3) - cycleTotal(s))) : _('Not set')],
 			[_('Traffic threshold'), s.config.threshold_gb > 0 ? quotaText : _('Not set')],
@@ -202,6 +201,7 @@ return baseclass.extend({
 			[_('Recording since'), formatDate(s.since)]
 		];
 		var content = [];
+		if (!hideLiveSpeed) rows.unshift([_('Current download / upload'), (s.rx_rate * 8 / 1000000).toFixed(2) + ' / ' + (s.tx_rate * 8 / 1000000).toFixed(2) + ' Mbps']);
 		if (s.carrier_name) rows.unshift([_('当前运营商'),s.carrier_name],[_('当前SIM卡号码'),s.sim_number || _('未获取')]);
 		if (s.exceeded) content.push(E('div', {'class':'alert-message warning'}, _('Traffic usage has reached the configured threshold.') + ' ' + bytes(cycleTotal(s)) + ' / ' + quotaText));
 		if (s.stale) content.push(E('p', {'class':'alert-message warning'}, _('Traffic samples are stale. Check the monitoring service.')));

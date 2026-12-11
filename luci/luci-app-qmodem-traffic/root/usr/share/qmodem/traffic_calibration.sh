@@ -26,15 +26,24 @@ calibration_evaluate()
 {
     jq -nc --argjson state "$1" --argjson usage "$2" --arg month "$3" --argjson now "$4" '
       def reject($reason): {available:false,reason:$reason};
-      if $state.config.enabled != true then reject("流量监控未开启")
+      def directional: (.name // "" | ascii_downcase) | contains("定向") or contains("directional");
+      def supported_mb: type == "number" and . >= 0 and .*1048576 <= 1000000000000000;
+      [$usage.details[]? | select(directional | not)] as $eligible
+      | any($usage.details[]?; directional) as $has_directional
+      | (if $has_directional then
+          {total_mb: ([$eligible[].total_mb] | add),
+           used_mb: ([$eligible[] | .used_mb // (if (.total_mb|type) == "number" and (.remaining_mb|type) == "number" then .total_mb - .remaining_mb else null end)] | if all(.[]; supported_mb) then add else null end)}
+        else $usage end) as $quota
+      | if $state.config.enabled != true then reject("流量监控未开启")
       elif $state.stale != false or ($state.now // 0) > $now+5 then reject("等待最新流量采样")
       elif $state.config.reset_day != 1 or $state.config.reset_hour != 0 or $state.config.reset_minute != 0 or $state.cycle != ($month+"-01 00:00") then reject("本地账期需为每月 1 日 00:00")
-      elif ($usage.used_mb|type) != "number" then reject("查询接口未返回有效已用流量")
-      elif $usage.used_mb < 0 or $usage.used_mb*1048576 > 1000000000000000 then reject("已用流量超出支持范围")
-      elif ($usage.total_mb|type) != "number" or $usage.total_mb <= 0 or $usage.total_mb*1048576 > 1000000000000000 then reject("套餐总量不明确，无法自动设置流量阈值")
-      elif any($usage.details[]?; .unlimited==true) then reject("包含不限量流量包，无法自动确定流量阈值")
+      elif $usage.breakdown_available == false then reject("流量包明细不可用，无法确认定向流量")
+      elif any($eligible[]; .unlimited==true) then reject("包含不限量流量包，无法自动确定流量阈值")
+      elif $has_directional and (all($eligible[]; .total_mb | supported_mb) | not) then reject("非定向流量包总量不明确，无法自动设置流量阈值")
+      elif ($quota.total_mb | supported_mb | not) or $quota.total_mb <= 0 then reject("套餐总量不明确，无法自动设置流量阈值")
+      elif ($quota.used_mb | supported_mb | not) then reject("查询接口未返回有效已用流量")
       elif ($usage.updated_at|type) != "number" or $now-$usage.updated_at > 60 or $usage.updated_at > $now+5 then reject("运营商用量数据尚未刷新")
-      else {available:true,reason:"可用",target_bytes:($usage.used_mb*1048576|round),threshold_bytes:($usage.total_mb*1048576|round),cycle:$state.cycle} end'
+      else {available:true,reason:"可用",target_bytes:($quota.used_mb*1048576|round),threshold_bytes:($quota.total_mb*1048576|round),cycle:$state.cycle} end'
 }
 
 calibration_probe()

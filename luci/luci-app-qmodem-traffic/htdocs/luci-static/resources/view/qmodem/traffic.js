@@ -15,8 +15,12 @@ document.head.appendChild(E('link', {
 }));
 
 return view.extend({
-	load: function() { return uci.load('qmodem'); },
-	render: function() {
+	load: function() {
+		return Promise.all([uci.load('qmodem'), ui.menu.load().catch(function() { return null; })]);
+	},
+	render: function(data) {
+		var menu = data[1], admin = menu && menu.children && menu.children.admin;
+		var hasDashboard = !!(admin && admin.children && admin.children.cpe);
 		// Refresh the navigation on the next load after installing the new page.
 		ui.menu.flushCache();
 		var modems = qmodem.getModemDevices(true);
@@ -39,8 +43,9 @@ return view.extend({
 				points.push({label:String(day),rx:value.rx || 0,tx:value.tx || 0});
 			}
 			dom.content(daily,traffic.chart(points,false,unitBase));
+			if (!monthRow.parentNode) daily.before(monthRow);
 			dom.content(monthly,traffic.chart(Object.keys(state.monthly || {}).sort().map(function(key){ return {label:key.replace('-','/'),rx:state.monthly[key].rx,tx:state.monthly[key].tx}; }),false,unitBase,'bar'));
-			dom.content(live,traffic.chart((state.live || []).map(function(p){ return {label:new Date(p.time*1000).toLocaleTimeString(),rx:p.rx,tx:p.tx}; }),true));
+			if (!hasDashboard) dom.content(live,traffic.chart((state.live || []).map(function(p){ return {label:new Date(p.time*1000).toLocaleTimeString(),rx:p.rx,tx:p.tx}; }),true));
 		}
 		var enabled=E('input',{type:'checkbox'}), day=E('input',{type:'number',min:1,max:31,'class':'cbi-input-text'}), time=E('input',{type:'time','class':'cbi-input-text'}), threshold=E('input',{type:'number',min:0,max:1000000,step:0.001,'class':'cbi-input-text'});
 		var correction=E('input',{type:'number',min:0,max:1000000,step:0.001,'class':'cbi-input-text',placeholder:_('Current usage reported by your carrier')});
@@ -60,9 +65,11 @@ return view.extend({
 			}
 			return E('div',{'class':'cbi-value'},[E('label',{'class':'cbi-value-title','for':label ? id : null},label),E('div',{'class':'cbi-value-field'},control)]);
 		}
+		var monthRow=row(_('Month'),month);
 		function section(label,children) { return E('fieldset',{'class':'cbi-section'},[E('legend',{},label)].concat(children)); }
 		function loadingNode() { return E('div',{'class':'spinning'},_('正在加载中…')); }
 		function showLoading() {
+			monthRow.remove();
 			dom.content(summary,[E('legend',{},_('Traffic Monitor')),loadingNode()]);
 			[live,daily,monthly].forEach(function(node){ dom.content(node,loadingNode()); });
 		}
@@ -78,7 +85,7 @@ return view.extend({
 				var numberEntry = ((results[1] || {}).modem_info || []).find(function(entry) { return entry.key === 'SIM Number'; });
 				s.sim_number = numberEntry && String(numberEntry.value || '').trim() || _('未获取');
 				s.unit_base=unitBase;state=s;dom.content(unitNote,_('流量统一按 1024 进制显示，1 GB = 1,024 MB = 1,073,741,824 字节。'));
-				var renderedSummary = traffic.summary(s);
+				var renderedSummary = traffic.summary(s,hasDashboard);
 				var summaryContent = renderedSummary.tagName === 'DIV' ? Array.from(renderedSummary.childNodes) : [renderedSummary];
 				dom.content(summary,[E('legend',{},_('Traffic Monitor')),loginNotice].concat(summaryContent,[note(_('Counts upload and download on IPv4 and IPv6 devices, counting shared devices only once. Router counters may differ from carrier billing.'))]));
 				if(selected !== id || (s.now || 0) - chartUpdated >= 10) { histories(); chartUpdated=s.now || 0; }
@@ -145,8 +152,8 @@ return view.extend({
 		poll.add(autoStatus,30);
 		var monitorPanel = E('div', {}, [
 			summary,
-			section(_('Real-time speed'),[live,note(_('趋势图每 10 秒更新。'))]),
-			section(_('Daily traffic'),[row(_('Month'),month),daily,note(_('Daily history is retained for 400 days and is not deleted at billing resets.'))]),
+			...(hasDashboard ? [] : [section(_('Real-time speed'),[live,note(_('趋势图每 10 秒更新。'))])]),
+			section(_('Daily traffic'),[daily,note(_('Daily history is retained for 400 days and is not deleted at billing resets.'))]),
 			section(_('Monthly traffic'),[monthly,note(_('Monthly history is retained for 24 months and is not deleted at billing resets.'))]),
 			section(_('手动校准'),[
 				E('table',{'class':'table'},[E('tbody',{},[
