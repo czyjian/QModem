@@ -147,6 +147,7 @@ endef
 
 define Package/$(PKG_NAME)/install
 		$(CP) ./files/* $(1)/
+		$(INSTALL_BIN) ./files/etc/init.d/qmodem_redial_watchdog $(1)/etc/init.d/
 	$(INSTALL_BIN) ./files/usr/share/qmodem/sync_network_autostart.sh $(1)/usr/share/qmodem/
 		$(INSTALL_BIN) ./files/usr/libexec/rpcd/qmodem.update $(1)/usr/libexec/rpcd/
 		$(INSTALL_BIN) ./files/lib/netifd/proto/qmodem_rm500u6.sh $(1)/lib/netifd/proto/

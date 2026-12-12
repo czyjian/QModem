@@ -1,0 +1,71 @@
+#!/bin/sh /etc/rc.common
+START=99
+STOP=12
+USE_PROCD=1
+
+extra_command "watch" "Run the five-minute redial watchdog"
+extra_command "check" "Report the watchdog decision without redialing"
+
+start_service() {
+    procd_open_instance
+    procd_set_param command /etc/init.d/qmodem_redial_watchdog watch
+    procd_set_param respawn
+    procd_close_instance
+}
+
+running_modems() {
+    ubus call service list '{"name":"qmodem_network"}' | jq -r '
+        (.qmodem_network.instances // {}) | to_entries[]
+        | select(.value.running == true and (.key | startswith("modem_")))
+        | [.key[6:], .value.pid] | @tsv'
+}
+
+check_modems() {
+    local mode=$1 modems interfaces section pid ipv4 ipv6 health
+    [ "$(uci -q get qmodem.main.enable_dial)" != 0 ] || return 0
+    modems=$(running_modems) || return 0
+    [ -n "$modems" ] || return 0
+    interfaces=$(ubus call network.interface dump) || return 0
+
+    printf '%s\n' "$modems" | while read -r section pid; do
+        qmodem_valid_instance "$section" || continue
+        [ "$(uci -q get "qmodem.$section.enable_dial")" != 0 ] || continue
+        [ "$(uci -q get "qmodem.$section.state")" != disabled ] || continue
+        [ "$(uci -q get "qmodem.$section.network_bridge")" != 1 ] || continue
+
+        ipv4= ipv6=
+        [ "$(uci -q get "network.$section.modem_config")" != "$section" ] || ipv4=$section
+        [ "$(uci -q get "network.${section}v6.modem_config")" != "$section" ] || ipv6=${section}v6
+        [ -n "$ipv4$ipv6" ] || continue
+        health=$(printf '%s' "$interfaces" | jq -er --arg v4 "$ipv4" --arg v6 "$ipv6" '
+            if (.interface | type) != "array" then empty else
+                [.interface[] | select(.interface == $v4 or .interface == $v6)]
+                | if any(.[]; .up == true and (
+                    ((."ipv4-address" // []) | length) > 0 or
+                    any(."ipv6-address"[]?; (.address // "") | ascii_downcase | startswith("fe80:") | not) or
+                    ((."ipv6-prefix" // []) | length) > 0
+                  )) then "healthy" else "offline" end
+            end') || continue
+
+        if [ "$mode" = check ]; then
+            printf '%s %s\n' "$section" "$health"
+        elif [ "$health" = offline ] && [ -n "$pid" ] &&
+            running_modems | awk -v section="$section" -v pid="$pid" '$1 == section && $2 == pid { found = 1 } END { exit !found }'; then
+            logger -t qmodem_redial_watchdog "$section has no usable IPv4 or IPv6 address; redialing"
+            /etc/init.d/qmodem_network redial "$section" ||
+                logger -t qmodem_redial_watchdog "$section redial command failed"
+        fi
+    done
+}
+
+check() {
+    . /usr/share/qmodem/instance.sh
+    check_modems check
+}
+
+watch() {
+    . /usr/share/qmodem/instance.sh
+    while sleep 300; do
+        check_modems watch
+    done
+}
