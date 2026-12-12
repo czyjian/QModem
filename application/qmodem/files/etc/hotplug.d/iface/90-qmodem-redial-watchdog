@@ -1,0 +1,12 @@
+#!/bin/sh
+case "$ACTION" in
+    ifdown) ;;
+    ifupdate) [ "$IFUPDATE_ADDRESSES" = 1 ] || [ "$IFUPDATE_PREFIXES" = 1 ] || return 0;;
+    *) return 0;;
+esac
+case "$INTERFACE" in ''|*[!A-Za-z0-9_]*) return 0;; esac
+
+section=$(uci -q get "network.$INTERFACE.modem_config")
+[ -n "$section" ] || return 0
+[ "$INTERFACE" = "$section" ] || [ "$INTERFACE" = "${section}v6" ] || return 0
+/bin/sh /usr/share/qmodem/redial_watchdog.sh event "$section" </dev/null >/dev/null 2>&1 &
