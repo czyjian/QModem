@@ -266,49 +266,105 @@ return qmodem.withSmsTabs(view.extend({
 	etcRow.appendChild(etcCell);
 	storageBody.appendChild(etcRow);
 	
-	// Set Storage Button
-	var setStorageRow = E('tr', { 'class': 'tr' });
-	var setStorageLabel = E('td', { 'class': 'td', 'width': '33%' }, '');
-	var setStorageCell = E('td', { 'class': 'td' });
-	var setStorageBtn = E('button', {
-		'class': 'cbi-button cbi-button-apply',
-		'id': 'sms_set_storage_btn',
-		'click': function(ev) {
-			ev.preventDefault();
-			self.setSmsStorage(select.value, readingSelect, writingSelect, etcSelect);
-		}
-	}, _('Apply Storage Settings'));
-	setStorageCell.appendChild(setStorageBtn);
-	setStorageRow.appendChild(setStorageLabel);
-	setStorageRow.appendChild(setStorageCell);
-	storageBody.appendChild(setStorageRow);
-	
 	storageTable.appendChild(storageBody);
 	storageSection.appendChild(storageTable);
 
-	// Group existing controls without replacing them or changing their handlers.
-	settingsSection.classList.add('qmodem-settings-card');
-	settingsSection.insertBefore(E('div', { 'class': 'qmodem-settings-heading' },
-		E('h5', {}, _('时间与号码'))), settingsSection.firstChild);
+	settingsSection.insertBefore(E('legend', {}, _('时间与号码')), settingsSection.firstChild);
 	var syncBody = E('tbody', {});
 	Array.prototype.slice.call(settingsBody.children, 3).forEach(function(row) { syncBody.appendChild(row); });
-	var syncSection = E('fieldset', { 'class': 'cbi-section qmodem-settings-card' }, [
-		E('div', { 'class': 'qmodem-settings-heading' }, E('h5', {}, _('接收与同步'))),
+	var syncSection = E('fieldset', { 'class': 'cbi-section' }, [
+		E('legend', {}, _('接收与同步')),
 		E('table', { 'class': 'table' }, syncBody)
 	]);
-	storageLegend.remove();
-	storageSection.classList.add('qmodem-settings-card', 'qmodem-settings-storage');
-	storageSection.insertBefore(E('div', { 'class': 'qmodem-settings-heading' },
-		E('h5', {}, _('SMS Storage'))), storageSection.firstChild);
-	setStorageRow.classList.add('qmodem-settings-storage-action');
+	var timeControls = [timezoneReceivedCheckbox, timezoneSentCheckbox];
+	var configControls = [smsModeSelect, pollIntervalInput, smsAutoDeleteCheckbox, smsCountrySelect];
+	var storageControls = [readingSelect, writingSelect, etcSelect];
+	var settingsControls = timeControls.concat(configControls, storageControls);
+	var settingsBusy = false;
+	function valuesOf(controls) {
+		return controls.map(function(control) { return control.type === 'checkbox' ? control.checked : control.value; });
+	}
+	function restoreValues(controls, values) {
+		controls.forEach(function(control, i) {
+			if (control.type === 'checkbox') control.checked = values[i];
+			else control.value = values[i];
+		});
+	}
+
 	self.showConversationSettings = function() {
+		if (settingsBusy) return;
+		var modem = select.value;
+		var savedTime = [self.getUtcOffsetSetting('received'), self.getUtcOffsetSetting('sent')];
+		var savedConfig, savedStorage;
+		restoreValues(timeControls, savedTime);
+		function setBusy(busy) {
+			settingsBusy = busy;
+			settingsControls.forEach(function(control) { control.disabled = busy; });
+			storageControls.forEach(function(control) { control.disabled = busy || !savedStorage; });
+			save.disabled = reset.disabled = busy || !savedConfig;
+			close.disabled = busy;
+		}
+		var save = E('button', {
+			type: 'button', 'class': 'cbi-button cbi-button-apply',
+			click: async function() {
+				if (settingsBusy || !savedConfig || select.value !== modem) return;
+				if (!pollIntervalInput.value || !pollIntervalInput.reportValidity()) return;
+				var config = valuesOf(configControls), storage = valuesOf(storageControls), times = valuesOf(timeControls);
+				setBusy(true);
+				try {
+					if (JSON.stringify(config) !== JSON.stringify(savedConfig)) {
+						await smsService.configure(modem, config[0], Number(config[1]), null, config[2], config[3]);
+						savedConfig = config;
+					}
+					if (savedStorage && JSON.stringify(storage) !== JSON.stringify(savedStorage)) {
+						var result = await smsService.setSmsStorage(modem, storage[0], storage[1], storage[2]);
+						if (!result || !result.success) throw new Error(result && result.error || _('Failed to set SMS storage'));
+						savedStorage = storage;
+					}
+					self.setUtcOffsetSetting('received', times[0]);
+					self.setUtcOffsetSetting('sent', times[1]);
+					savedTime = times;
+					ui.addNotification(null, E('p', {}, _('Configuration saved')), 'info');
+					if (select.value === modem) {
+						var loading = E('div', { 'class': 'spinning' }, _('Loading...'));
+						dom.content(contentArea, loading);
+						self.loadSmsList(contentArea, loading, modem);
+					}
+				} catch (error) {
+					ui.addNotification(null, E('p', {}, _('Failed to save configuration: ') + error.message), 'error');
+				} finally {
+					setBusy(false);
+				}
+			}
+		}, _('Save'));
+		var reset = E('button', {
+			type: 'button', 'class': 'cbi-button cbi-button-reset',
+			click: function() {
+				restoreValues(timeControls, savedTime);
+				restoreValues(configControls, savedConfig);
+				if (savedStorage) restoreValues(storageControls, savedStorage);
+			}
+		}, _('Reset'));
+		var close = E('button', {
+			type: 'button', 'class': 'cbi-button cbi-button-neutral',
+			click: function() { ui.hideModal(); }
+		}, _('Close'));
 		var dialog = ui.showModal(_('Conversation Settings'), [
 			E('div', { 'class': 'qmodem-conversation-settings-body' }, [settingsSection, syncSection, storageSection]),
-			E('div', { 'class': 'right' }, E('button', {
-				'type': 'button', 'class': 'cbi-button cbi-button-neutral',
-				'click': function() { ui.hideModal(); }
-			}, _('Close')))
+			E('div', { 'class': 'right', style: 'display:flex;justify-content:flex-end;gap:8px;' }, [save, reset, close])
 		], 'cbi-modal', 'qmodem-conversation-settings-modal');
+		setBusy(true);
+		Promise.all([
+			self.loadBackendConfig(modem, smsModeSelect, pollIntervalInput, smsAutoDeleteCheckbox, smsCountrySelect).then(function() {
+				savedConfig = valuesOf(configControls);
+			}),
+			self.loadSmsStorage(modem, readingSelect, writingSelect, etcSelect).then(function() {
+				var storage = valuesOf(storageControls);
+				if (storage.every(function(value) { return value && value !== 'Loading'; })) savedStorage = storage;
+			})
+		]).catch(function(error) {
+			ui.addNotification(null, E('p', {}, error.message), 'error');
+		}).finally(function() { setBusy(false); });
 		if (dialog && typeof dialog.getBoundingClientRect === 'function') {
 			var bounds = dialog.getBoundingClientRect();
 			if (bounds.width > 0) {
@@ -329,58 +385,13 @@ return qmodem.withSmsTabs(view.extend({
 	// Load SMS list with selected modem
 	var selectedModem = select.value;
 	
-	// Load UCI config for selected modem
-	this.loadBackendConfig(selectedModem, smsModeSelect, pollIntervalInput, smsAutoDeleteCheckbox, smsCountrySelect);
-		// Load SMS storage info
-	this.loadSmsStorage(selectedModem, readingSelect, writingSelect, etcSelect);
 		this.loadSmsList(contentArea, loadingDiv, selectedModem);
-
-	// Selector change handler
 	select.addEventListener('change', function() {
 		updateSimNumber();
-		// Load UCI config for selected modem
-		self.loadBackendConfig(select.value, smsModeSelect, pollIntervalInput, smsAutoDeleteCheckbox, smsCountrySelect);
-		
-		// Load SMS storage info
-		self.loadSmsStorage(select.value, readingSelect, writingSelect, etcSelect);
-		
 		var loading = E('div', { 'class': 'spinning' }, _('Loading...'));
 		dom.content(contentArea, loading);
 		self.loadSmsList(contentArea, loading, select.value);
 	});
-
-		// Timezone checkbox change handler for received messages
-		timezoneReceivedCheckbox.addEventListener('change', function() {
-			self.setUtcOffsetSetting('received', timezoneReceivedCheckbox.checked);
-			var loading = E('div', { 'class': 'spinning' }, _('Loading...'));
-			dom.content(contentArea, loading);
-			self.loadSmsList(contentArea, loading, select.value);
-		});
-
-	// Timezone checkbox change handler for sent messages
-	timezoneSentCheckbox.addEventListener('change', function() {
-		self.setUtcOffsetSetting('sent', timezoneSentCheckbox.checked);
-		var loading = E('div', { 'class': 'spinning' }, _('Loading...'));
-		dom.content(contentArea, loading);
-		self.loadSmsList(contentArea, loading, select.value);
-	});
-
-	function saveBackendConfig() {
-		var interval = +pollIntervalInput.value;
-		return smsService.configure(select.value, smsModeSelect.value, interval, null,
-			smsAutoDeleteCheckbox.checked, smsCountrySelect.value).then(function() {
-			ui.addNotification(null, E('p', _('Configuration saved')), 'info');
-			var loading = E('div', { 'class': 'spinning' }, _('Loading...'));
-			dom.content(contentArea, loading);
-			return self.loadSmsList(contentArea, loading, select.value);
-		}).catch(function(err) {
-			ui.addNotification(null, E('p', _('Failed to save configuration: ') + err.message), 'error');
-		});
-	}
-	smsModeSelect.addEventListener('change', saveBackendConfig);
-	pollIntervalInput.addEventListener('change', saveBackendConfig);
-	smsAutoDeleteCheckbox.addEventListener('change', saveBackendConfig);
-	smsCountrySelect.addEventListener('change', saveBackendConfig);
 
 	// Start polling for new messages
 	poll.add(function() {
@@ -783,41 +794,6 @@ loadSmsStorage: function(configSection, readingSelect, writingSelect, etcSelect)
 	}).catch(function(err) {
 		console.error('Error loading SMS storage:', err);
 		ui.addNotification(null, E('p', _('Error loading SMS storage: ') + err.message), 'error');
-	});
-},
-
-setSmsStorage: function(configSection, readingSelect, writingSelect, etcSelect) {
-	var self = this;
-	
-	var mem1 = readingSelect.value;
-	var mem2 = writingSelect.value;
-	var mem3 = etcSelect.value;
-	
-	if (mem1 === 'Loading' || mem2 === 'Loading') {
-		ui.addNotification(null, E('p', _('Please wait for storage info to load')), 'warning');
-		return;
-	}
-	
-	ui.showModal(_('Setting SMS Storage'), E('div', { 'class': 'spinning' }, _('Applying settings...')));
-	
-	return smsService.setSmsStorage(configSection, mem1, mem2, mem3).then(function(result) {
-		ui.hideModal();
-		
-		if (result.error) {
-			ui.addNotification(null, E('p', _('Failed to set SMS storage: ') + result.error), 'error');
-			return;
-		}
-		
-		if (result.success) {
-			ui.addNotification(null, E('p', _('SMS storage settings applied successfully')), 'info');
-			// Reload storage info to verify
-			self.loadSmsStorage(configSection, readingSelect, writingSelect, etcSelect);
-		} else {
-			ui.addNotification(null, E('p', _('Failed to set SMS storage')), 'error');
-		}
-	}).catch(function(err) {
-		ui.hideModal();
-		ui.addNotification(null, E('p', _('Error setting SMS storage: ') + err.message), 'error');
 	});
 },
 
