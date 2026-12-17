@@ -1,9 +1,13 @@
 'use strict';
 'require dom';
+'require rpc';
 'require qmodem.qmodem as qmodem';
 'require qmodem.carrier-login as carrierLogin';
 'require qmodem.telecom-test as telecomTest';
 'require qmodem.mobile-login as mobileLogin';
+
+var getPackagePreferences = rpc.declare({ object: 'qmodem.traffic', method: 'package_preferences', params: ['config_section', 'identity'] });
+var setPackagePreference = rpc.declare({ object: 'qmodem.traffic', method: 'set_package_preference', params: ['config_section', 'identity', 'key', 'included'] });
 
 // Prefer the SIM's home network over the registered network (roaming).
 function identify(data) {
@@ -23,7 +27,7 @@ function identify(data) {
 	} else if (/联通|unicom|^460(?:01|06|09|10)$/i.test(isp)) carrier = 'unicom';
 	else if (/移动|cmcc|china\s*mobile|^460(?:00|02|04|07|08|13)$/i.test(isp)) carrier = 'mobile';
 	else if (/电信|telecom|chn-ct|^460(?:03|05|11|12)$/i.test(isp)) carrier = 'telecom';
-	return { carrier: carrier, status: status, identity: imsi || fields.ICCID || isp };
+	return { carrier: carrier, status: status, identity: imsi || fields.ICCID || "" };
 }
 
 function flow(value) {
@@ -36,6 +40,7 @@ return L.Class.extend({
 	flow: flow,
 	create: function(selector) {
 		var node=E('div'), active=false, generation=0, pending=null, current='', rendered=false, refreshQueued=false, loggingOut=false;
+		var savingPackages=0;
 		var loginDialog=null, detailTarget='', currentCarrier='', carrierValue=E('td',{'class':'td'},_('正在识别…'));
 		var carrierRow=E('fieldset',{'class':'cbi-section'},[
 			E('table',{'class':'table',style:'margin-bottom:0;'},[E('tbody',{},[E('tr',{'class':'tr'},[
@@ -74,7 +79,7 @@ return L.Class.extend({
 			login.style.display=''; refresh.disabled=true;
 			dom.content(node,[carrierRow,actions,statusBox,summary]); rendered=true;
 		}
-		function paint(data) {
+		function paint(data, sim, preferences) {
 			if (data.ok === false) {
 				if(data.code === 'TOKEN_EXPIRED' || data.code === 'BLACKLIST') {
 					status.className='cbi-value-description';
@@ -88,22 +93,52 @@ return L.Class.extend({
 			status.className='';
 			var caption=_(currentCarrier==='mobile' ? '中国移动' : currentCarrier==='telecom' ? '中国电信' : '中国联通')+(data.mobile ? ' · '+data.mobile : '')+(data.package_name ? ' · '+data.package_name : '');
 			dom.content(status,data.scope_note ? [caption,E('div',{'class':'cbi-value-description'},data.scope_note)] : caption);
-			var rows=[E('tr',{'class':'tr'},[E('th',{'class':'th'},_('流量包')),E('th',{'class':'th'},_('剩余流量')),E('th',{'class':'th'},_('总流量'))])];
-			rows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},_('合计')),E('td',{'class':'td'},flow(data.remaining_mb)),E('td',{'class':'td'},flow(data.total_mb))]));
+			var rows=[E('tr',{'class':'tr'},[E('th',{'class':'th'},_('流量包')),E('th',{'class':'th'},_('剩余流量')),E('th',{'class':'th'},_('总流量')),E('th',{'class':'th'},_('计入流量阈值'))])];
+			rows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},_('合计')),E('td',{'class':'td'},flow(data.remaining_mb)),E('td',{'class':'td'},flow(data.total_mb)),E('td',{'class':'td'},'—')]));
+			var counts = new Map();
+			var modem = selector.value, request = generation;
 			(data.details || []).forEach(function(item){
-				rows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},item.name),E('td',{'class':'td'},item.unlimited ? _('不限量') : flow(item.remaining_mb)),E('td',{'class':'td'},item.unlimited ? _('不限量') : flow(item.total_mb))]));
+				var group = [item.name || '', item.total_mb == null ? null : item.total_mb];
+				var groupKey = JSON.stringify(group);
+				var index = counts.get(groupKey) || 0;
+				counts.set(groupKey, index + 1);
+				var key = JSON.stringify(group.concat(index));
+				var enabled = preferences && Object.prototype.hasOwnProperty.call(preferences, key)
+					? preferences[key] : !/定向|directional/i.test(item.name || '');
+				var toggle = E('input', {type:'checkbox', 'aria-label':_('计入流量阈值')+' · '+item.name,
+					change:async function(event) {
+						var input = event.currentTarget;
+						var included = input.checked;
+						input.disabled = true;
+						savingPackages++;
+						try {
+							var result = await setPackagePreference(modem, sim.identity, key, included);
+							if (!result || !result.ok) throw new Error(result && result.error || _('保存流量包选择失败'));
+						} catch (error) {
+							input.checked = !included;
+							if (request === generation) dom.content(status, [caption, E('div', {'class':'alert-message error'}, error.message)]);
+						} finally {
+							savingPackages--;
+							input.disabled = false;
+							if (!savingPackages && request !== generation) update(false);
+						}
+					}
+				});
+				toggle.checked = enabled;
+				toggle.disabled = !preferences;
+				rows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},item.name),E('td',{'class':'td'},item.unlimited ? _('不限量') : flow(item.remaining_mb)),E('td',{'class':'td'},item.unlimited ? _('不限量') : flow(item.total_mb)),E('td',{'class':'td'},toggle)]));
 			});
 			var networkRows=[];
 			if(data.signed_rate)networkRows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},_('签约速率')),E('td',{'class':'td',colspan:2,title:_('套餐签约值，不代表实时测速结果。')},data.signed_rate)]));
 			if(data.qci)networkRows.push(E('tr',{'class':'tr'},[E('td',{'class':'td'},'QCI'),E('td',{'class':'td',colspan:2},data.qci)]));
 			if(networkRows.length)networkRows.unshift(E('tr',{'class':'tr'},[E('th',{'class':'th'},_('网络信息')),E('th',{'class':'th',colspan:2},_('当前值'))]));
 			function columns(){return E('colgroup',{},[E('col',{style:'width:50%;'}),E('col',{style:'width:25%;'}),E('col',{style:'width:25%;'})]);}
-			setSummary([E('table',{'class':'table',style:'table-layout:fixed;margin-bottom:12px;'+(networkRows.length ? '' : 'display:none;')},[columns(),E('tbody',{},networkRows)]),E('table',{'class':'table',style:'table-layout:fixed;margin-bottom:0;'},[columns(),E('tbody',{},rows)]),E('div',{style:'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;'},[
+			setSummary([E('table',{'class':'table',style:'table-layout:fixed;margin-bottom:12px;'+(networkRows.length ? '' : 'display:none;')},[columns(),E('tbody',{},networkRows)]),E('table',{'class':'table',style:'table-layout:fixed;margin-bottom:0;'},[E('colgroup',{},[E('col',{style:'width:44%'}),E('col',{style:'width:18%'}),E('col',{style:'width:18%'}),E('col',{style:'width:20%'})]),E('tbody',{},rows)]),E('div',{style:'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px;'},[
 				logout,E('span',{'class':'cbi-value-description',style:'margin-left:auto;text-align:right;'},_('更新时间')+': '+new Date(data.updated_at*1000).toLocaleString())
 			])]);
 		}
 		function update(force) {
-			if(!active || loggingOut) return Promise.resolve();
+			if(!active || loggingOut || savingPackages) return Promise.resolve();
 			if(pending){if(force)refreshQueued=true;return pending;}
 			var id=selector.value, request=generation;
 			refresh.disabled=true;
@@ -123,7 +158,16 @@ return L.Class.extend({
 				if((sim.carrier!=='unicom' && sim.carrier!=='telecom' && sim.carrier!=='mobile') || (sim.status && sim.status!=='ready')) return;
 				return fetch(L.url('admin/modem/unicom_api/'+(currentCarrier==='mobile' ? 'mobile' : currentCarrier==='telecom' ? 'telecom_test' : 'shared'))+'/',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:currentCarrier==='telecom' ? 'shared_usage' : 'usage',config_section:id,refresh:force===true})}).then(function(response){
 					return response.json().then(function(result){if(!response.ok) throw new Error(result.msg || _('联通查询服务不可用'));return result;});
-				}).then(function(result){if(request===generation && selector.value===id) paint(result);});
+				}).then(async function(result){
+					var preferences = null;
+					if (result.ok && /^\d{10,32}$/.test(sim.identity)) {
+						try {
+							var reply = await getPackagePreferences(id, sim.identity);
+							preferences = reply && reply.preferences || null;
+						} catch (error) { /* Older backends still display the automatic defaults. */ }
+					}
+					if(request===generation && selector.value===id) paint(result, sim, preferences);
+				});
 			}).catch(function(error){
 				if(request!==generation || selector.value!==id) return;
 				if(rendered) dom.content(status,_('查询未更新')+': '+error.message);

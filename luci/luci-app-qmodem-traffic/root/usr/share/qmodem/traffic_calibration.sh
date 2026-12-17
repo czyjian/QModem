@@ -20,17 +20,66 @@ calibration_config()
     jq -nc --arg enabled "$enabled" --arg hour "$hour" --arg minute "$minute" --arg simchange "$simchange" '{enabled:($enabled=="1"),hour:($hour|tonumber),minute:($minute|tonumber),simchange_enabled:($simchange!="0")}'
 }
 
+threshold_package_file()
+{
+    printf '%s/packages-%s.json' "$TRAFFIC_STORE" "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)"
+}
+
+threshold_package_preferences()
+{
+    jq -ce 'select(type=="object") | with_entries(select(.value|type=="boolean"))' "$(threshold_package_file "$1")" 2>/dev/null || printf '{}'
+}
+
+threshold_package_rpc() (
+    umask 077
+    local section=$1 method=$2 input=$3 sim identity file key included temp
+    sim=$(ubus -S call qmodem sim_info "{\"config_section\":\"$section\"}" 2>/dev/null)
+    identity=$(printf '%s' "$sim" | jq -r '[.modem_info[]? | {key,value}] | from_entries | select(.["SIM Status"]=="ready") | .IMSI // .ICCID // empty')
+    if ! printf '%s' "$identity" | grep -Eq '^[0-9]{10,32}$' ||
+       [ "$identity" != "$(printf '%s' "$input" | jq -r '.identity // empty')" ]; then
+        echo '{"error":"SIM 卡身份已变化或无法确认"}'
+        return
+    fi
+    if [ "$method" = package_preferences ]; then
+        threshold_package_preferences "$identity" | jq -c '{preferences:.}'
+        return
+    fi
+    key=$(printf '%s' "$input" | jq -er '.key | select(type=="string" and length<=1024)') || return 2
+    included=$(printf '%s' "$input" | jq -r '.included | select(type=="boolean")')
+    case "$included" in true|false) ;; *) return 2;; esac
+    mkdir -p "$TRAFFIC_STORE" || return 1
+    file=$(threshold_package_file "$identity")
+    exec 9>"$file.lock"
+    flock 9 || return 1
+    temp=$(mktemp "$file.XXXXXX") || return 1
+    if threshold_package_preferences "$identity" | jq -c --arg key "$key" --argjson included "$included" '.[$key]=$included' >"$temp" &&
+       mv -f "$temp" "$file"; then
+        echo '{"ok":true}'
+    else
+        rm -f "$temp"
+        echo '{"error":"保存流量包选择失败"}'
+    fi
+)
+
 # Pure eligibility/units function, also used by isolated tests. Never treats
 # missing/unknown usage as zero or applies monthly data to a different cycle.
 calibration_evaluate()
 {
-    jq -nc --argjson state "$1" --argjson usage "$2" --arg month "$3" --argjson now "$4" '
+    local preferences=${5:-'{}'}
+    jq -nc --argjson state "$1" --argjson usage "$2" --arg month "$3" --argjson now "$4" --argjson preferences "$preferences" '
       def reject($reason): {available:false,reason:$reason};
       def directional: (.name // "" | ascii_downcase) | contains("定向") or contains("directional");
       def supported_mb: type == "number" and . >= 0 and .*1048576 <= 1000000000000000;
-      [$usage.details[]? | select(directional | not)] as $eligible
-      | any($usage.details[]?; directional) as $has_directional
-      | (if $has_directional then
+      reduce ($usage.details[]?) as $item ({counts:{}, rows:[]};
+          ([$item.name // "", $item.total_mb // null] | tojson) as $group
+          | (.counts[$group] // 0) as $index
+          | ([$item.name // "", $item.total_mb // null, $index] | tojson) as $key
+          | .counts[$group] = ($index + 1)
+          | .rows += [$item + {included: (if $preferences | has($key) then $preferences[$key] else ($item | directional | not) end)}])
+      | [.rows[] | select(.included)] as $eligible
+      | any(.rows[]; (.included | not)) as $filtered
+      | ($filtered or any(.rows[]; directional)) as $use_details
+      | (if $use_details then
           {total_mb: ([$eligible[].total_mb] | add),
            used_mb: ([$eligible[] | .used_mb // (if (.total_mb|type) == "number" and (.remaining_mb|type) == "number" then .total_mb - .remaining_mb else null end)] | if all(.[]; supported_mb) then add else null end)}
         else $usage end) as $quota
@@ -39,7 +88,7 @@ calibration_evaluate()
       elif $state.config.reset_day != 1 or $state.config.reset_hour != 0 or $state.config.reset_minute != 0 or $state.cycle != ($month+"-01 00:00") then reject("本地账期需为每月 1 日 00:00")
       elif $usage.breakdown_available == false then reject("流量包明细不可用，无法确认定向流量")
       elif any($eligible[]; .unlimited==true) then reject("包含不限量流量包，无法自动确定流量阈值")
-      elif $has_directional and (all($eligible[]; .total_mb | supported_mb) | not) then reject("非定向流量包总量不明确，无法自动设置流量阈值")
+      elif $use_details and (all($eligible[]; .total_mb | supported_mb) | not) then reject("计入阈值的流量包总量不明确，无法自动设置流量阈值")
       elif ($quota.total_mb | supported_mb | not) or $quota.total_mb <= 0 then reject("套餐总量不明确，无法自动设置流量阈值")
       elif ($quota.used_mb | supported_mb | not) then reject("查询接口未返回有效已用流量")
       elif ($usage.updated_at|type) != "number" or $now-$usage.updated_at > 60 or $usage.updated_at > $now+5 then reject("运营商用量数据尚未刷新")
@@ -101,7 +150,7 @@ calibration_probe()
     if [ -z "$reason" ]; then
         state=$(ubus -S call qmodem.traffic current "{\"config_section\":\"$section\"}" 2>/dev/null)
         if ! printf '%s' "$state" | jq -e 'type=="object"' >/dev/null 2>&1; then state='{}'; fi
-        result=$(calibration_evaluate "$state" "$usage" "$(date +%Y-%m)" "$(date +%s)")
+        result=$(calibration_evaluate "$state" "$usage" "$(date +%Y-%m)" "$(date +%s)" "$(threshold_package_preferences "$identity")")
     else
         result=$(jq -nc --arg reason "$reason" '{available:false,reason:$reason}')
     fi

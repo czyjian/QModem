@@ -6,7 +6,8 @@
         "qmodem.traffic": [
           "get",
           "current",
-          "calibration_status"
+          "calibration_status",
+          "package_preferences"
         ],
         "qmodem": [
           "sim_info"
@@ -29,7 +30,8 @@
           "correct",
           "clear_correction",
           "calibration_configure",
-          "calibration_run"
+          "calibration_run",
+          "set_package_preference"
         ],
         "qmodem.sms": [
           "sync"

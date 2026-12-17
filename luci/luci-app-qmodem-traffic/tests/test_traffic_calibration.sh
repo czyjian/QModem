@@ -10,6 +10,10 @@ usage='{"used_mb":1024,"total_mb":2048,"updated_at":1000}'
 calibration_evaluate "$state" "$usage" 2026-11 1000 | jq -e '.available and .target_bytes==1073741824 and .threshold_bytes==2147483648' >/dev/null
 mixed='{"used_mb":4096,"total_mb":63488,"updated_at":1000,"details":[{"name":"通用流量","remaining_mb":1024,"total_mb":2048},{"name":"定向流量（上月结转入）","used_mb":3072,"total_mb":30720},{"name":"定向流量","used_mb":0,"total_mb":30720}]}'
 calibration_evaluate "$state" "$mixed" 2026-11 1000 | jq -e '.available and .target_bytes==1073741824 and .threshold_bytes==2147483648' >/dev/null
+preferences='{"[\"定向流量（上月结转入）\",30720,0]":true}'
+calibration_evaluate "$state" "$mixed" 2026-11 1000 "$preferences" | jq -e '.available and .target_bytes==4294967296 and .threshold_bytes==34359738368' >/dev/null
+preferences='{"[\"通用流量\",2048,0]":false}'
+calibration_evaluate "$state" "$mixed" 2026-11 1000 "$preferences" | jq -e '.available==false' >/dev/null
 for change in '.details |= .[1:]' '.details[0].total_mb=null' '.breakdown_available=false'; do
     changed=$(printf '%s' "$mixed" | jq -c "$change")
     calibration_evaluate "$state" "$changed" 2026-11 1000 | jq -e '.available==false' >/dev/null

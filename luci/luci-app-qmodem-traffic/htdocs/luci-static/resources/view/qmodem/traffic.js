@@ -51,7 +51,7 @@ return view.extend({
 		var correction=E('input',{type:'number',min:0,max:1000000,step:0.001,'class':'cbi-input-text',placeholder:_('Current usage reported by your carrier')});
 		var autoEnabled=E('input',{type:'checkbox'}),autoSwitch=E('input',{type:'checkbox',checked:true}), autoTime=E('input',{type:'time','class':'cbi-input-text',value:'03:00'});
 		var autoLogin=E('span',{},_('正在检查登录状态…')),autoAvailable=E('span'),autoLast=E('span',{},'—');
-		var autoLoaded='',autoPending=false,autoGeneration=0,monitorActive=true;
+		var autoLoaded='',autoPending=false,autoGeneration=0,calibrationActive=false;
 		var fieldId=0;
 		var description=tips.inlineDescription, nativeField=tips.field, note=tips.note;
 		function row(label,control,table,help) {
@@ -97,14 +97,58 @@ return view.extend({
 				if(quotaValue(state)!==thresholdLast) { if(threshold.value===thresholdLast)threshold.value=quotaValue(state); thresholdLast=quotaValue(state); }
 			}).catch(function(e){ dom.content(summary,E('p',{'class':'alert-message error'},e.message)); }).finally(function(){ pending=false; });
 		}
-		var save=E('button',{'class':'cbi-button cbi-button-apply',click:function(){
-			if(!day.checkValidity() || !time.checkValidity() || !threshold.checkValidity() || !day.value || !time.value || !threshold.value) { ui.addNotification(null,E('p',{},_('Enter valid traffic settings.')),'error'); return; }
-			var parts=time.value.split(':'); save.disabled=true;
-			traffic.configure(selector.value,enabled.checked,Number(day.value),Number(parts[0]),Number(parts[1]),threshold.value,unitBase).then(function(result){
-				if(!result.success) throw new Error(result.error || _('Failed to save traffic settings.'));
-				selected=''; return update();
-			}).catch(function(e){ui.addNotification(null,E('p',{},e.message),'error');}).finally(function(){save.disabled=false;});
+		var save=E('button',{type:'button','class':'cbi-button cbi-button-apply',click:async function(){
+			if (save.disabled) return;
+			var id = selector.value;
+			if (selected !== id || autoLoaded !== id) {
+				ui.addNotification(null,E('p',{},_('等待当前模组的设置加载完成。')),'error');
+				return;
+			}
+			if (!day.value || !time.value || !threshold.value || !day.checkValidity() || !time.checkValidity() || !threshold.checkValidity()) {
+				ui.addNotification(null,E('p',{},_('Enter valid traffic settings.')),'error');
+				return;
+			}
+			if (!autoTime.value || !autoTime.checkValidity()) {
+				ui.addNotification(null,E('p',{},_('请输入有效的每日校准时间。')),'error');
+				return;
+			}
+
+			var reset = time.value.split(':').map(Number);
+			var schedule = autoTime.value.split(':').map(Number);
+			var monitorSettings = [id, enabled.checked, Number(day.value), reset[0], reset[1], threshold.value, unitBase];
+			var autoSettings = [id, autoEnabled.checked, schedule[0], schedule[1], autoSwitch.checked];
+			var monitorSaved = false;
+			save.disabled = true;
+			try {
+				var result = await traffic.configure.apply(traffic, monitorSettings);
+				if (!result.success) throw new Error(result.error || _('Failed to save traffic settings.'));
+				monitorSaved = true;
+				result = await traffic.configureCalibration.apply(traffic, autoSettings);
+				if (!result.success) throw new Error(result.error || _('自动校准设置保存失败'));
+				if (selector.value === id) {
+					selected = '';
+					autoLoaded = '';
+					autoGeneration++;
+					update();
+					autoStatus();
+				}
+				ui.addNotification(null,E('p',{},_('高级设置已保存。')),'success');
+			} catch (error) {
+				var message = monitorSaved ? _('监控设置已保存，自动校准设置保存失败。') + ' ' + error.message : error.message;
+				ui.addNotification(null,E('p',{},message),'error');
+			} finally {
+				save.disabled = false;
+			}
 		}},_('Save'));
+		var resetSettings=E('button',{type:'button','class':'cbi-button cbi-button-reset',click:function(){
+			if (save.disabled) return;
+			selected = '';
+			autoLoaded = '';
+			autoGeneration++;
+			correction.value = '';
+			update();
+			autoStatus();
+		}},_('Reset'));
 		function correctUsage(clear) {
 			if(!clear && (!correction.value || !correction.checkValidity() || !state.cycle)) {
 				ui.addNotification(null,E('p',{},_('Enter valid current-cycle usage.')),'error'); return;
@@ -121,7 +165,7 @@ return view.extend({
 		var correctButton=E('button',{'class':'cbi-button cbi-button-apply',click:function(){correctUsage(false);}},_('手动校准本周期流量'));
 		var clearButton=E('button',{'class':'cbi-button',click:function(){correctUsage(true);}},_('Restore measured usage'));
 		function autoStatus() {
-			if(autoPending || !monitorActive)return Promise.resolve();
+			if(autoPending || !calibrationActive)return Promise.resolve();
 			autoPending=true;var id=selector.value,generation=autoGeneration;
 			return traffic.calibrationStatus(id).then(function(result){
 				if(selector.value!==id || generation!==autoGeneration)return;
@@ -135,17 +179,12 @@ return view.extend({
 				dom.content(autoAvailable,result.available ? (result.config.enabled ? (result.config.simchange_enabled!==false ? _('可用，每日定时及换卡时校准') : _('可用，按每日设定时间校准')) : (result.config.simchange_enabled!==false ? _('可用，换卡时校准；每日定时校准已关闭') : _('自动校准已关闭，可使用立即校准'))) : _('不可用')+'：'+result.reason);
 				var last=result.last || {};
 				dom.content(autoLast,last.time ? (last.local_time || traffic.formatDate(last.time))+' · '+last.reason+(last.status==='success' ? '（'+'已用 '+traffic.bytes(last.target_bytes,unitBase)+'，阈值 '+traffic.bytes(last.threshold_bytes,unitBase)+'）' : '') : _('尚未执行'));
-			}).catch(function(error){if(selector.value===id && generation===autoGeneration){dom.content(autoLogin,_('无法检查登录状态'));dom.content(autoAvailable,error.message);}}).finally(function(){autoPending=false;if(monitorActive && (selector.value!==id || generation!==autoGeneration))autoStatus();});
+			}).catch(function(error){if(selector.value===id && generation===autoGeneration){dom.content(autoLogin,_('无法检查登录状态'));dom.content(autoAvailable,error.message);}}).finally(function(){autoPending=false;if(calibrationActive && (selector.value!==id || generation!==autoGeneration))autoStatus();});
 		}
 		var calibrateNow=E('button',{type:'button','class':'cbi-button cbi-button-action',click:function(){
             var id=selector.value;calibrateNow.disabled=true;dom.content(calibrateNow,_('正在校准…'));
             traffic.calibrateNow(id).then(function(result){if(!result.success)throw new Error(result.error || _('校准失败'));ui.addNotification(null,E('p',{},result.message || _('已校准已用流量和阈值。')),'success');}).catch(function(error){ui.addNotification(null,E('p',{},error.message),'error');}).finally(function(){calibrateNow.disabled=false;dom.content(calibrateNow,_('立即校准'));if(selector.value===id){update();autoStatus();}});
         }},_('立即校准'));
-		var autoSave=E('button',{type:'button','class':'cbi-button cbi-button-apply',click:function(){
-			if(!autoTime.value || !autoTime.checkValidity()){ui.addNotification(null,E('p',{},_('请输入有效的每日校准时间。')),'error');return;}
-			var id=selector.value,parts=autoTime.value.split(':');autoSave.disabled=true;
-			traffic.configureCalibration(id,autoEnabled.checked,Number(parts[0]),Number(parts[1]),autoSwitch.checked).then(function(result){if(!result.success)throw new Error(result.error || _('自动校准设置保存失败'));if(selector.value===id){autoLoaded='';autoGeneration++;return autoStatus();}}).catch(function(error){ui.addNotification(null,E('p',{},error.message),'error');}).finally(function(){autoSave.disabled=false;});
-		}},_('Save'));
 		selector.addEventListener('change',function(){selected='';autoLoaded='';autoGeneration++;dom.content(loginNotice,[]);dom.content(autoLogin,_('正在检查登录状态…'));dom.content(autoAvailable,[]);dom.content(autoLast,'—');showLoading();update();autoStatus();query.change();});month.addEventListener('change',histories);
 		showLoading(); update(); poll.add(update,1);
 		poll.add(query.update, 15);
@@ -155,17 +194,22 @@ return view.extend({
 			...(hasDashboard ? [] : [section(_('Real-time speed'),[live,note(_('趋势图每 10 秒更新。'))])]),
 			section(_('Daily traffic'),[daily,note(_('Daily history is retained for 400 days and is not deleted at billing resets.'))]),
 			section(_('Monthly traffic'),[monthly,note(_('Monthly history is retained for 24 months and is not deleted at billing resets.'))]),
-			section(_('手动校准'),[
+		]);
+		var calibrationPanel = E('div', {}, [
+			section(_('监控设置'),[
 				E('table',{'class':'table'},[E('tbody',{},[
 					row(_('Enable traffic monitoring'),enabled,true,_('Records are saved every 15 minutes and on normal shutdown. Sudden power loss may lose the latest 15 minutes.')),
 					row(_('Monthly reset day'),day,true,_('If the selected reset day does not exist in a month, the last day of that month is used.')),
-					row(_('Reset time'),time,true,_('The billing cycle resets at this local time on the monthly reset day. Historical records are preserved.')),
+					row(_('Reset time'),time,true,_('The billing cycle resets at this local time on the monthly reset day. Historical records are preserved.'))
+				])])
+			]),
+			section(_('手动校准'),[
+				E('table',{'class':'table'},[E('tbody',{},[
 					row(_('Cycle threshold (GB)'),threshold,true,_('本周期已用流量达到此值时提醒，设为 0 时不提醒。')),
 					row(_('Current-cycle usage (GB)'),correction,true,_('填写运营商显示的当前已用总流量，后续新增流量将在此基础上继续累计。校准仅在本周期内生效，并纳入阈值提醒。')),
 					row('',E('div',{style:'display:flex;gap:8px;flex-wrap:wrap;'},[correctButton,clearButton]),true)
 				])]),
-				note(unitNote),
-				E('div',{style:'display:flex;justify-content:flex-end;'},save)
+				note(unitNote)
 			]),
 			section(_('自动校准'),[
 				E('table',{'class':'table'},[E('tbody',{},[
@@ -174,28 +218,30 @@ return view.extend({
 					row(_('每天校准时间'),autoTime,true,_('按路由器本地时间执行；路由器在该分钟离线时，等待下一天。')),
 					row(_('流量查询登录状态'),autoLogin,true),
 					row(_('自动校准可用状态'),autoAvailable,true),
-					row(_('上次校准'),autoLast,true)
+					row(_('上次校准'),E('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;'},[autoLast,E('div',{style:'margin-left:auto;flex-shrink:0;'},calibrateNow)]),true)
 				])]),
-				note(_('登录失效、SIM 不匹配、套餐总量不明确或数据不可用时跳过校准。')),
-				E('div',{style:'display:flex;justify-content:flex-end;gap:8px;'},[calibrateNow,autoSave])
-			])
+				note(_('登录失效、SIM 不匹配、套餐总量不明确或数据不可用时跳过校准。'))
+			]),
+			E('div',{'class':'cbi-page-actions',style:'display:flex;justify-content:flex-end;gap:8px;'},[save,resetSettings])
 		]);
 		var tabs = E('ul', { 'class': 'cbi-tabmenu', style: 'margin-bottom:1em;' });
 		var queryPanel = E('div', {}, [query.node]);
 		function show(name) {
-			name = name === 'query' ? 'query' : 'monitor';
+			if (name === 'calibration') name = 'advanced';
+			name = name === 'query' || name === 'advanced' ? name : 'monitor';
 			monitorPanel.style.display = name === 'monitor' ? '' : 'none';
 			queryPanel.style.display = name === 'query' ? '' : 'none';
+			calibrationPanel.style.display = name === 'advanced' ? '' : 'none';
 			tabs.querySelectorAll('li').forEach(function(li) {
 				var selected = li.getAttribute('data-tab') === name;
 				li.className = selected ? 'cbi-tab' : 'cbi-tab-disabled';
 				li.querySelector('a').setAttribute('aria-current', selected ? 'page' : 'false');
 			});
-			history.replaceState(null, '', location.pathname + location.search + (name === 'query' ? '#query' : ''));
+			history.replaceState(null, '', location.pathname + location.search + (name === 'monitor' ? '' : '#' + name));
 			query.activate(name === 'query');
-			monitorActive=name==='monitor';if(monitorActive)autoStatus();
+			calibrationActive=name==='advanced';if(calibrationActive)autoStatus();
 		}
-		[{name:'monitor',title:_('Traffic Monitor')},{name:'query',title:_('Traffic Query')}].forEach(function(tab) {
+		[{name:'monitor',title:_('Traffic Monitor')},{name:'query',title:_('Traffic Query')},{name:'advanced',title:_('高级设置')}].forEach(function(tab) {
 			tabs.appendChild(E('li', { 'data-tab': tab.name }, E('a', {
 				href: '#' + tab.name,
 				click: function(ev) { ev.preventDefault(); show(tab.name); }
@@ -211,7 +257,7 @@ return view.extend({
 					E('td', {'class':'td'}, selector)
 				])])])
 			]),
-			monitorPanel, queryPanel
+			monitorPanel, queryPanel, calibrationPanel
 		]);
 	},
 	handleSaveApply:null, handleSave:null, handleReset:null

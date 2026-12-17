@@ -3,7 +3,7 @@ TRAFFIC_RAM=${QMODEM_TRAFFIC_RAM:-/var/run/qmodem/traffic}
 TRAFFIC_STORE=${QMODEM_TRAFFIC_STORE:-/etc/qmodem/traffic}
 case "$1" in
 list)
-    echo '{"get":{"config_section":"string"},"current":{"config_section":"string"},"correct":{"config_section":"string","target_gb":"string","cycle":"string","unit_base":1000},"correct_bytes":{"config_section":"string","target_bytes":"string","threshold_bytes":"string","cycle":"string"},"clear_correction":{"config_section":"string"},"calibration_run":{"config_section":"string"},"calibration_status":{"config_section":"string"},"calibration_configure":{"config_section":"string","enabled":true,"hour":3,"minute":0,"simchange_enabled":true},"configure":{"config_section":"string","enabled":true,"reset_day":1,"reset_hour":0,"reset_minute":0,"threshold_gb":"string","unit_base":1000}}'
+    echo '{"get":{"config_section":"string"},"current":{"config_section":"string"},"correct":{"config_section":"string","target_gb":"string","cycle":"string","unit_base":1000},"correct_bytes":{"config_section":"string","target_bytes":"string","threshold_bytes":"string","cycle":"string"},"clear_correction":{"config_section":"string"},"package_preferences":{"config_section":"string","identity":"string"},"set_package_preference":{"config_section":"string","identity":"string","key":"string","included":true},"calibration_run":{"config_section":"string"},"calibration_status":{"config_section":"string"},"calibration_configure":{"config_section":"string","enabled":true,"hour":3,"minute":0,"simchange_enabled":true},"configure":{"config_section":"string","enabled":true,"reset_day":1,"reset_hour":0,"reset_minute":0,"threshold_gb":"string","unit_base":1000}}'
     ;;
 call)
     read -r input
@@ -13,6 +13,11 @@ call)
     . "${QMODEM_HOME:-/usr/share/qmodem}/instance.sh"
     qmodem_valid_instance "$section" || { echo '{"error":"Invalid modem instance"}'; exit 2; }
     case "$2" in
+    package_preferences|set_package_preference)
+        QMODEM_CALIBRATION_LIBRARY=1
+        . "${QMODEM_HOME:-/usr/share/qmodem}/traffic_calibration.sh"
+        threshold_package_rpc "$section" "$2" "$input"
+        ;;
     correct|correct_bytes|clear_correction)
         method=$2
         if [ "$method" = correct ]; then
