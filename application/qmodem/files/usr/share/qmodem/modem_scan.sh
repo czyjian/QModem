@@ -25,7 +25,33 @@ scanc()
     return "$rc"
 }
 
+pcie_modem_may_be_present()
+{
+    [ -e "$1" ] || return 1
+    # A slot address can be reused by a USB host controller after a swap.
+    case "$(cat "$1/class" 2>/dev/null)" in
+        0x0c03??) return 1 ;;
+    esac
+    return 0
+}
+
 case "$action" in
+    pcie-remove)
+        slot="$config"
+        case "$slot" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f].[0-7]) ;;
+            *) exit 1 ;;
+        esac
+        sysroot="${QMODEM_SYSFS_ROOT:-/sys}"
+        [ -d "$sysroot/bus/pci/devices" ] || exit 0
+        pci_path="$sysroot/bus/pci/devices/$slot"
+        section=$(printf '%s' "$slot" | tr ':.' '__')
+        [ "$(uci -q get "qmodem.$section.data_interface")" = pcie ] || exit 0
+        [ "$(uci -q get "qmodem.$section.state")" != disabled ] || exit 0
+        pcie_modem_may_be_present "$pci_path" && exit 0
+        scanc disable "$slot" 0
+        exit $?
+        ;;
     add)
         [ -n "$config" ] && [ -n "$slot_type" ] || exit 1
         scanc add "$config" "$slot_type" "${delay:-0}"

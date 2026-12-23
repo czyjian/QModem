@@ -156,6 +156,10 @@ _try_device()
     config_get slot "$1" slot
     [ -n "$slot" ] || slot=$(basename "$path")
     config_get data_interface "$1" data_interface
+    if [ "$data_interface" = pcie ]; then
+        ( sleep 1; /usr/share/qmodem/modem_scan.sh pcie-remove "$slot" >/dev/null 2>&1 ) &
+        [ -d "$path" ] || return
+    fi
     if [ ! -d "$path" ]; then
         ( sleep 1; /usr/share/qmodem/modem_scan.sh disable "$slot" >/dev/null 2>&1 ) &
         return
@@ -167,7 +171,9 @@ _try_device()
     echo "$netdevice_path" | grep -q "^$device_path"
     is_parent=$?
     if [ "$is_parent" -ne 0 ] || [ ! -d "$netdevice_path" ]; then
-        ( sleep 1; /usr/share/qmodem/modem_scan.sh disable "$slot" >/dev/null 2>&1 ) &
+        if [ "$data_interface" != pcie ]; then
+            ( sleep 1; /usr/share/qmodem/modem_scan.sh disable "$slot" >/dev/null 2>&1 ) &
+        fi
         ( sleep 1; /usr/share/qmodem/modem_scan.sh add "$(basename "$path")" "$data_interface" >/dev/null 2>&1 ) &
     fi
 }

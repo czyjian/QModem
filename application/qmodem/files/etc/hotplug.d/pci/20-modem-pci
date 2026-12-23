@@ -1,0 +1,11 @@
+#!/bin/sh
+
+[ "$ACTION" = remove ] || exit 0
+[ "$(uci -q get qmodem.main.block_auto_probe)" != 1 ] || exit 0
+
+slot=${PCI_SLOT_NAME:-${DEVPATH##*/}}
+(
+    # Let the PCI core remove the sysfs entry after delivering the event.
+    sleep 1
+    /usr/share/qmodem/modem_scan.sh pcie-remove "$slot"
+) >/dev/null 2>&1 &
