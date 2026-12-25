@@ -248,6 +248,7 @@ return view.extend({
 			'id': 'submit_mode_' + modem.id,
 			'disabled': true,
 			'click': function() {
+				if (submitButton.disabled) return;
 				var selectedMode = null;
 				var radios = document.querySelectorAll('input[name="mode_' + modem.id + '"]');
 				for (var i = 0; i < radios.length; i++) {
@@ -293,6 +294,7 @@ return view.extend({
 	},
 
 	loadDialMode: function(modem, currentModeValue, modeSelectionField, submitButton) {
+		submitButton.disabled = true;
 		qmodem.getMode(modem.id).then(function(result) {
 			if (!result || !result.mode) {
 				currentModeValue.textContent = _('Error loading mode');
@@ -343,7 +345,7 @@ return view.extend({
 			});
 
 			dom.content(modeSelectionField, radioContainer);
-			submitButton.disabled = disableModeBtn;
+			submitButton.disabled = disableModeBtn || availableModes.length === 1;
 
 		}).catch(function(e) {
 			currentModeValue.textContent = _('Error');
