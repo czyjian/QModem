@@ -810,8 +810,20 @@ get_temperature()
 
     [ -z "$response" ] && {
         #联发科平台
-        response=$(cmd_gtsenrdtemp "$at_port" | grep "+GTSENRDTEMP: " | awk -F',' '{print $2}' | sed 's/\r//g')
-        response="${response:0:2}"
+        if fibocom_is_rw350r_gl; then
+            # RW350R-GL reports millidegrees and may return a zero for unavailable sensors.
+            response=$(cmd_gtsenrdtemp "$at_port" | tr -d '\r' | awk -F, '
+                /^\+GTSENRDTEMP:/ {
+                    gsub(/[[:space:]]/, "", $2)
+                    if ($2 ~ /^-?[0-9]+$/ && $2 != 0) {
+                        printf "%d", $2 / 1000
+                        exit
+                    }
+                }')
+        else
+            response=$(cmd_gtsenrdtemp "$at_port" | grep "+GTSENRDTEMP: " | awk -F',' '{print $2}' | sed 's/\r//g')
+            response="${response:0:2}"
+        fi
     }
     
     [ -z "$response" ] && {
