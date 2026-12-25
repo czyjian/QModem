@@ -56,6 +56,8 @@ fm350_cgpaddr='+CGPADDR: 2,"10.3.4.136","0.0.0.0.0.0.0.0.24.141.77.91.197.17.80.
 [ -z "$(get_cgpaddr_ipv4 '+CGPADDR: 1,"0.0.0.0",""')" ]
 
 eval "$(get_function fibocom_get_carrier "$FIBOCOM_FILE")"
+eval "$(get_function fibocom_is_rw350r_gl "$FIBOCOM_FILE")"
+QMODEM_TESTCASE_MODEL=fm350-gl
 platform=mediatek
 at_port=/dev/ttyUSB6
 cmd_gtcurcar_query() { printf '%s\n' '+GTCURCAR: 117,"China Telecom"'; }
@@ -63,6 +65,7 @@ cmd_cops_query() { printf '%s\n' '+COPS: 0,2,"garbled",7'; }
 [ "$(fibocom_get_carrier)" = 'China Telecom' ]
 cmd_gtcurcar_query() { :; }
 [ "$(fibocom_get_carrier)" = 'garbled' ]
+unset QMODEM_TESTCASE_MODEL
 
 eval "$(get_function fibocom_gtact_params "$FIBOCOM_FILE")"
 eval "$(get_function fibocom_gtact_requires_rat_fields "$FIBOCOM_FILE")"

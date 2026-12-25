@@ -365,6 +365,11 @@ fibocom_gtact_params()
 fibocom_gtact_requires_rat_fields()
 {
     [ "$platform" = mediatek ] || return 1
+    fibocom_is_rw350r_gl
+}
+
+fibocom_is_rw350r_gl()
+{
     local model="${QMODEM_TESTCASE_MODEL:-}"
     [ -n "$model" ] || model=$(uci -q get "qmodem.${config_section}.name" 2>/dev/null)
     [ "$model" = rw350r-gl ]
@@ -854,14 +859,25 @@ base_info()
 
 fibocom_get_carrier()
 {
-    local carrier
+    local carrier=""
+
+    # RW350R-GL leaks one CarrierIDMappingTable.xml fd per GTCURCAR query.
+    # Never fall back to that command, even when COPS times out.
+    if fibocom_is_rw350r_gl; then
+        carrier=$(cmd_cops_query "$at_port" | awk -F'"' '/^\+COPS:/ {print $2; exit}')
+        if printf '%s\n' "$carrier" | grep -Eq '^([[:xdigit:]]{4}){2,}$'; then
+            printf '"%s"\n' "$(printf '%s' "$carrier" | sed 's/..../\\u&/g')" | jq -er . 2>/dev/null && return 0
+        fi
+        printf '%s\n' "$carrier"
+        return 0
+    fi
 
     case "$platform" in
         "mediatek")
             carrier=$(cmd_gtcurcar_query "$at_port" | awk -F'"' '/^\+GTCURCAR:/ {print $2; exit}')
             ;;
     esac
-    case "$(printf '%s' "$carrier" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+    case "$(printf '%s' "$carrier" | awk '{gsub(/[[:space:]]/, ""); print tolower($0)}')" in
         generic|unknown) carrier="" ;;
     esac
     [ -n "$carrier" ] || carrier=$(cmd_cops_query "$at_port" | grep "+COPS" | awk -F'"' '{print $2}')

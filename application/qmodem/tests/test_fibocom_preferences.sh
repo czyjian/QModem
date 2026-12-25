@@ -7,11 +7,12 @@ get_function() {
     awk -v name="$1" '$0 ~ "^" name "\\(\\)" {p=1} p {print} p && $0 == "}" {exit}' "$VENDOR"
 }
 for fn in fibocom_gtact_rat get_network_prefer_nr get_network_prefer_lte \
-          fibocom_gtact_set_result fibocom_get_carrier; do
+          fibocom_gtact_set_result fibocom_get_carrier fibocom_is_rw350r_gl; do
     eval "$(get_function "$fn")"
 done
 at_port=/dev/mock
 platform=mediatek
+QMODEM_TESTCASE_MODEL=fm350-gl
 cmd_gtact_query() { printf '%b\n' "$response"; }
 for response in '+GTACT: 2,6,3,101\r' '+GTACT:2,6,3,101\r' '+GTACT:\t2\r'; do
     json_init
@@ -40,6 +41,15 @@ for carrier_response in Generic generic UNKNOWN ''; do
 done
 carrier_response='China Telecom'
 [ "$(fibocom_get_carrier)" = 'China Telecom' ]
+QMODEM_TESTCASE_MODEL=rw350r-gl
+[ "$(fibocom_get_carrier)" = 'China Mobile' ]
+cmd_cops_query() { printf '+COPS: 0,0,"4E2D56FD8054901A",11\r\n'; }
+[ "$(fibocom_get_carrier)" = '中国联通' ]
+cmd_cops_query() { printf '+COPS: 0,2,"46001",11\r\n'; }
+[ "$(fibocom_get_carrier)" = '46001' ]
+cmd_cops_query() { :; }
+[ -z "$(fibocom_get_carrier)" ]
+unset QMODEM_TESTCASE_MODEL
 json_init
 fibocom_gtact_set_result "$(printf '\r\nOK\r\n')"
 [ "$(json_dump | jq -r .success)" = true ]
