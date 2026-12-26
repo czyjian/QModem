@@ -782,11 +782,34 @@ set_network_prefer()
             ;;
     esac
 }
+# RW350R-GL may answer temperature on USB interface 03 but only answer CBC on 06.
+fibocom_rw350_voltage_port()
+{
+    local dev="/sys/class/tty/${at_port##*/}/device" parent port candidate
+    [ "$(cat "$dev/../bInterfaceNumber" 2>/dev/null)" = 03 ] || return 1
+    parent=$(readlink -f "$dev/../..") || return 1
+    for port in $(uci -q get "qmodem.${config_section}.valid_at_ports"); do
+        case "$port" in /dev/ttyUSB[0-9]*) ;; *) continue ;; esac
+        [ -c "$port" ] || continue
+        candidate="/sys/class/tty/${port##*/}/device"
+        [ "$(readlink -f "$candidate/../..")" = "$parent" ] || continue
+        [ "$(cat "$candidate/../bInterfaceNumber" 2>/dev/null)" = 06 ] || continue
+        printf '%s\n' "$port"
+        return 0
+    done
+    return 1
+}
+
 #获取电压
-# $1:AT串口
 get_voltage()
 {
-	local voltage=$(cmd_cbc "$at_port" | grep "+CBC:" | awk -F',' '{print $2}' | sed 's/\r//g')
+    local voltage="" port
+    if fibocom_is_rw350r_gl && port=$(fibocom_rw350_voltage_port); then
+        voltage=$(cmd_cbc "$port" | tr -d '\r' | awk -F, '/^\+CBC:/ && $2+0 > 0 {print $2; exit}')
+    fi
+    if [ -z "$voltage" ]; then
+        voltage=$(cmd_cbc "$at_port" | grep "+CBC:" | awk -F',' '{print $2}' | sed 's/\r//g')
+    fi
     if [ -n "$voltage" ]; then
         voltage="${voltage}mV"
     else
@@ -843,6 +866,30 @@ get_temperature()
 
 
 
+# RW350R-GL leaks a CarrierIDMappingTable.xml fd for every CGMR query.
+# Share a successful result between AT ports until the USB device re-enumerates.
+fibocom_get_revision()
+{
+    local dev key cache="" value
+    if fibocom_is_rw350r_gl && [ -z "${QMODEM_TESTCASE_MODEL:-}" ] &&
+       dev=$(readlink -f "/sys/class/tty/${at_port##*/}/device/../..") &&
+       [ -r "$dev/devnum" ] && key=$(stat -c %i "$dev") &&
+       mkdir -p /var/run/qmodem; then
+        cache="/var/run/qmodem/rw350-revision-$key-$(cat "$dev/devnum")"
+        exec 7>"$cache.lock" || return 1
+        flock -x 7 || return 1
+        if [ -s "$cache" ] && read -r value < "$cache" && [ -n "$value" ]; then
+            printf '%s\n' "$value"
+            return 0
+        fi
+    fi
+    value=$(cmd_cgmr "$at_port" | grep "+CGMR: " | awk -F'"' '{print $2}')
+    if [ -n "$value" ] && [ -n "$cache" ]; then
+        printf '%s\n' "$value" > "$cache"
+    fi
+    printf '%s\n' "$value"
+}
+
 #基本信息
 base_info()
 {
@@ -853,7 +900,7 @@ base_info()
     #Manufacturer（制造商）
     manufacturer=$(cmd_cgmi "$at_port" | grep "+CGMI: " | awk -F'"' '{print $2}')
     #Revision（固件版本）
-    revision=$(cmd_cgmr "$at_port" | grep "+CGMR: " | awk -F'"' '{print $2}')
+    revision=$(fibocom_get_revision)
 
     class="Base Information"
     add_plain_info_entry "name" "$name" "Name"
